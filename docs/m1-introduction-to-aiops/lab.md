@@ -315,7 +315,7 @@ bin/baseline set second_fault_cause "your words here"
 bin/fault clear
 ```
 
-Answer, to read after you have tried: the front end returns `500` with `Failed to place order`, and its log says `name resolver error: produced zero addresses` for the charge call. Checkout was given a bad address for payment, so it cannot find a healthy service. The flag is `paymentUnreachable`. Payment itself never receives the call, so its log shows no charge attempts. A restart of payment would not help here either.
+Answer, to read after you have tried: the front end returns `500` with `Failed to place order`, and its log says `name resolver error: produced zero addresses` for the charge call. Checkout was given a bad address for payment, so it cannot find a healthy service. The flag is `paymentUnreachable`. The failure happens in checkout, before any call reaches payment. A restart of payment would not help here either.
 
 ## Optional: Read the flag list and predict each symptom
 
@@ -325,9 +325,9 @@ About 7 minutes. The shop has more flags than the slim profile can show.
 bin/fault describe
 ```
 
-Observe: each flag, its variants and a one-line description. For each of these, write down what you would see in the slim shop before you read on: `adFailure`, `kafkaQueueProblems`, `imageSlowLoad`, `cartMetricCardinalityOverflow`.
+Observe: each flag, its variants and a one-line description. For each of these, write down what you expect to see in the slim shop before you read on: `adFailure`, `kafkaQueueProblems`, `imageSlowLoad`, `cartMetricCardinalityOverflow`.
 
-Answers: `adFailure` and `kafkaQueueProblems` change nothing here, because the ad and Kafka services are removed from the slim profile. `imageSlowLoad` slows images in the browser only, so no backend signal exists to find. `cartMetricCardinalityOverflow` produces no error at all: it grows a metric's label count, which you will see in M2. A flag does not guarantee a visible symptom, and some faults have no backend evidence. M6 returns to that case.
+Expected answers, from how the slim profile is built (not every flag was run during validation): `adFailure` and `kafkaQueueProblems` change nothing here, because the ad and Kafka services are removed from the slim profile. `imageSlowLoad` slows images in the browser only, so no backend signal exists to find. `cartMetricCardinalityOverflow` produces no error at all: it grows a metric's label count, which you will see in M2. A flag does not guarantee a visible symptom, and some faults have no backend evidence. M6 returns to that case.
 
 ## Troubleshooting
 
