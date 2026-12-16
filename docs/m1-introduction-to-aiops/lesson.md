@@ -2,6 +2,8 @@
 
 **Milestone:** The shop runs, breaks on demand, and you have a recorded manual baseline, that is, a saved record of how long people take to fix a fault by hand.
 
+<Slides src="decks/m1-introduction-to-aiops.html" title="M1 — Introduction to AIOps and the Manual Baseline" />
+
 This module needs only the setup page: the tools installed and a small practice cluster (a group of machines that runs your apps) named `aiops`, created with a tool called `kind`. The starting state is a fresh clone of the labs repository. If you skip the lab, `make catch-up-m2` gives you a recorded baseline, so that module 12 still works. The course map is at the end of this page.
 
 ## The job — explain AIOps and what it would have changed
