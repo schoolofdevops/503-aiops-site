@@ -1,0 +1,65 @@
+# AIOps for Enterprises
+
+> Put an AI agent on call: detect, diagnose and fix incidents, with controls you can show an auditor
+
+## Course
+
+- [Introduction](https://schoolofdevops.github.io/503-aiops-site/docs/intro.md)
+## Setup
+
+- [Prerequisites](https://schoolofdevops.github.io/503-aiops-site/docs/setup/prerequisites.md)
+- [Environment](https://schoolofdevops.github.io/503-aiops-site/docs/setup/environment.md)
+## M1 · Introduction to AIOps: Introduction to AIOps and the Manual Baseline
+
+- [Lesson: Introduction to AIOps and the Manual Baseline](https://schoolofdevops.github.io/503-aiops-site/docs/m1-introduction-to-aiops/lesson.md)
+- [Lab: Introduction to AIOps and the Manual Baseline](https://schoolofdevops.github.io/503-aiops-site/docs/m1-introduction-to-aiops/lab.md)
+## M2 · Telemetry Pipelines: Telemetry Pipelines for Logs, Metrics, Traces and Events
+
+- [Lesson: Telemetry Pipelines for Logs, Metrics, Traces and Events](https://schoolofdevops.github.io/503-aiops-site/docs/m2-telemetry-pipelines/lesson.md)
+- [Lab: Telemetry Pipelines for Logs, Metrics, Traces and Events](https://schoolofdevops.github.io/503-aiops-site/docs/m2-telemetry-pipelines/lab.md)
+- [Deep Dive: Telemetry Pipelines for Logs, Metrics, Traces and Events](https://schoolofdevops.github.io/503-aiops-site/docs/m2-telemetry-pipelines/deep-dive.md)
+## M3 · Topology, Changes and Tool Choice: Service Topology, Change Data and Agent Tool Choice
+
+- [Lesson: Service Topology, Change Data and Agent Tool Choice](https://schoolofdevops.github.io/503-aiops-site/docs/m3-topology-changes-tool-choice/lesson.md)
+- [Lab: Service Topology, Change Data and Agent Tool Choice](https://schoolofdevops.github.io/503-aiops-site/docs/m3-topology-changes-tool-choice/lab.md)
+## M4 · Anomaly Detection: Anomaly Detection with Statistics and Machine Learning
+
+- [Lesson: Anomaly Detection with Statistics and Machine Learning](https://schoolofdevops.github.io/503-aiops-site/docs/m4-anomaly-detection/lesson.md)
+- [Lab: Anomaly Detection with Statistics and Machine Learning](https://schoolofdevops.github.io/503-aiops-site/docs/m4-anomaly-detection/lab.md)
+- [Deep Dive: Anomaly Detection with Statistics and Machine Learning](https://schoolofdevops.github.io/503-aiops-site/docs/m4-anomaly-detection/deep-dive.md)
+## M5 · Alert Noise and Triage: Alert Noise Reduction and Incident Triage
+
+- [Lesson: Alert Noise Reduction and Incident Triage](https://schoolofdevops.github.io/503-aiops-site/docs/m5-alert-noise-triage/lesson.md)
+- [Lab: Alert Noise Reduction and Incident Triage](https://schoolofdevops.github.io/503-aiops-site/docs/m5-alert-noise-triage/lab.md)
+## M6 · Root Cause Analysis: Root Cause Analysis and Incident History
+
+- [Lesson: Root Cause Analysis and Incident History](https://schoolofdevops.github.io/503-aiops-site/docs/m6-root-cause-analysis/lesson.md)
+- [Lab: Root Cause Analysis and Incident History](https://schoolofdevops.github.io/503-aiops-site/docs/m6-root-cause-analysis/lab.md)
+- [Deep Dive: Root Cause Analysis and Incident History](https://schoolofdevops.github.io/503-aiops-site/docs/m6-root-cause-analysis/deep-dive.md)
+## M7 · Capacity Forecasting: Capacity Forecasting and Scheduled Agent Runs
+
+- [Lesson: Capacity Forecasting and Scheduled Agent Runs](https://schoolofdevops.github.io/503-aiops-site/docs/m7-capacity-forecasting/lesson.md)
+- [Lab: Capacity Forecasting and Scheduled Agent Runs](https://schoolofdevops.github.io/503-aiops-site/docs/m7-capacity-forecasting/lab.md)
+## M8 · Guarded Remediation: Runbook Skills and Guarded Remediation
+
+- [Lesson: Runbook Skills and Guarded Remediation](https://schoolofdevops.github.io/503-aiops-site/docs/m8-guarded-remediation/lesson.md)
+- [Lab: Runbook Skills and Guarded Remediation](https://schoolofdevops.github.io/503-aiops-site/docs/m8-guarded-remediation/lab.md)
+- [Deep Dive: Runbook Skills and Guarded Remediation](https://schoolofdevops.github.io/503-aiops-site/docs/m8-guarded-remediation/deep-dive.md)
+## M9 · ITSM Integration: ITSM Integration and Consoles Without an API
+
+- [Lesson: ITSM Integration and Consoles Without an API](https://schoolofdevops.github.io/503-aiops-site/docs/m9-itsm-integration/lesson.md)
+- [Lab: ITSM Integration and Consoles Without an API](https://schoolofdevops.github.io/503-aiops-site/docs/m9-itsm-integration/lab.md)
+## M10 · Headless Operators: Headless Operators, Alert Triggers and Subagents
+
+- [Lesson: Headless Operators, Alert Triggers and Subagents](https://schoolofdevops.github.io/503-aiops-site/docs/m10-headless-operators/lesson.md)
+- [Lab: Headless Operators, Alert Triggers and Subagents](https://schoolofdevops.github.io/503-aiops-site/docs/m10-headless-operators/lab.md)
+- [Deep Dive: Headless Operators, Alert Triggers and Subagents](https://schoolofdevops.github.io/503-aiops-site/docs/m10-headless-operators/deep-dive.md)
+## M11 · Governance and Security: Governance, Security and Model Drift
+
+- [Lesson: Governance, Security and Model Drift](https://schoolofdevops.github.io/503-aiops-site/docs/m11-governance-security-drift/lesson.md)
+- [Lab: Governance, Security and Model Drift](https://schoolofdevops.github.io/503-aiops-site/docs/m11-governance-security-drift/lab.md)
+- [Deep Dive: Governance, Security and Model Drift](https://schoolofdevops.github.io/503-aiops-site/docs/m11-governance-security-drift/deep-dive.md)
+## M12 · Evaluation, ROI and Capstone: Agent Evaluation, ROI and the Capstone Incident
+
+- [Lesson: Agent Evaluation, ROI and the Capstone Incident](https://schoolofdevops.github.io/503-aiops-site/docs/m12-evaluation-roi-capstone/lesson.md)
+- [Lab: Agent Evaluation, ROI and the Capstone Incident](https://schoolofdevops.github.io/503-aiops-site/docs/m12-evaluation-roi-capstone/lab.md)
