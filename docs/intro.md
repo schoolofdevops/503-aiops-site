@@ -10,20 +10,20 @@ Tech team leads, software engineers, AIOps engineers and DevOps engineers; All L
 
 ## Program at a glance
 
-| Module | Lesson | Lab | Lab validated | Quiz |
-|---|---|---|---|---|
-| M1 · Introduction to AIOps — Introduction to AIOps and the Manual Baseline | ⬜ | ⬜ | ⬜ | ⬜ |
-| M2 · Telemetry Pipelines — Telemetry Pipelines for Logs, Metrics, Traces and Events | ⬜ | ⬜ | ⬜ | ⬜ |
-| M3 · Topology, Changes and Tool Choice — Service Topology, Change Data and Agent Tool Choice | ⬜ | ⬜ | ⬜ | ⬜ |
-| M4 · Anomaly Detection — Anomaly Detection with Statistics and Machine Learning | ⬜ | ⬜ | ⬜ | ⬜ |
-| M5 · Alert Noise and Triage — Alert Noise Reduction and Incident Triage | ⬜ | ⬜ | ⬜ | ⬜ |
-| M6 · Root Cause Analysis — Root Cause Analysis and Incident History | ⬜ | ⬜ | ⬜ | ⬜ |
-| M7 · Capacity Forecasting — Capacity Forecasting and Scheduled Agent Runs | ⬜ | ⬜ | ⬜ | ⬜ |
-| M8 · Guarded Remediation — Runbook Skills and Guarded Remediation | ⬜ | ⬜ | ⬜ | ⬜ |
-| M9 · ITSM Integration — ITSM Integration and Consoles Without an API | ⬜ | ⬜ | ⬜ | ⬜ |
-| M10 · Headless Operators — Headless Operators, Alert Triggers and Subagents | ⬜ | ⬜ | ⬜ | ⬜ |
-| M11 · Governance and Security — Governance, Security and Model Drift | ⬜ | ⬜ | ⬜ | ⬜ |
-| M12 · Evaluation, ROI and Capstone — Agent Evaluation, ROI and the Capstone Incident | ⬜ | ⬜ | ⬜ | ⬜ |
+| Module | What it covers |
+|---|---|
+| M1 · Introduction to AIOps | Introduction to AIOps and the Manual Baseline |
+| M2 · Telemetry Pipelines | Telemetry Pipelines for Logs, Metrics, Traces and Events |
+| M3 · Topology, Changes and Tool Choice | Service Topology, Change Data and Agent Tool Choice |
+| M4 · Anomaly Detection | Anomaly Detection with Statistics and Machine Learning |
+| M5 · Alert Noise and Triage | Alert Noise Reduction and Incident Triage |
+| M6 · Root Cause Analysis | Root Cause Analysis and Incident History |
+| M7 · Capacity Forecasting | Capacity Forecasting and Scheduled Agent Runs |
+| M8 · Guarded Remediation | Runbook Skills and Guarded Remediation |
+| M9 · ITSM Integration | ITSM Integration and Consoles Without an API |
+| M10 · Headless Operators | Headless Operators, Alert Triggers and Subagents |
+| M11 · Governance and Security | Governance, Security and Model Drift |
+| M12 · Evaluation, ROI and Capstone | Agent Evaluation, ROI and the Capstone Incident |
 
 ## How to use this course
 

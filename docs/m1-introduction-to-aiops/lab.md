@@ -2,27 +2,24 @@
 
 **Your project gains:** The shop runs, breaks on demand, and you have a recorded manual baseline.
 
-**Time:** about 20 minutes core. Optional sections: about 8 minutes for the second fault, about 7 minutes for the flag list.
+**Time:** about 25 minutes core, on a machine that is not busy. Optional sections: about 8 minutes for the second fault, about 7 minutes for the flag list.
 
 Lena asked what AIOps would have changed in last year's 47-minute outage. You cannot answer that without a number for the
 manual fix. In this lab you break the checkout path on demand, find the cause with `kubectl` alone, and write down how long
 each step took. Then you run the kind of automation most teams already have, a threshold and a restart, and see it fail
 for a reason it cannot see. Finally you open a recorded run of the finished agent on the same fault.
 
-Everything you measure here is the baseline that M12 compares against. If you skip this lab, `make catch-up-m2` supplies a recorded baseline.
+Everything you measure here is the baseline that M12 compares against. If you skip this lab, run `make catch-up-m2` from the folder below. It makes sure the shop is running with every flag off, and it copies a recorded baseline into `evals/` when you have none, so that M12 still works.
 
-Setup is already done: the tools are installed, the images are pulled and the `kind` cluster `aiops` exists. Run every
-command from the `aiops-lab/` folder of your clone (`labs/aiops-lab`).
+Setup is already done: the tools pass `make check-tools`, the cluster `aiops` exists, and `make prep` has pulled the images and left the shop running. If you have not done that, go back to the [Environment](../setup/environment.md) page first.
+
+Run every command in this lab from the `aiops-lab` folder of the labs repository.
+
+```
+cd 503-aiops-labs/labs/aiops-lab
+```
 
 ## Part A: Break it, find the cause by hand, restore, record
-
-**Install** the slim shop from the chart stored in `shop/charts` (version `0.43.1`) with the values file `shop/values-slim.yaml`. The target runs `helm upgrade --install` from that file, so it needs no network, and waits for all 14 pods.
-
-```
-make up-shop
-```
-
-Observe: helm ends with `STATUS: deployed`. It took about a minute here with the images already on the node. A cold machine takes a few minutes.
 
 **Point** `kubectl` at the cluster and set the namespace once, so the commands below stay short.
 
@@ -31,22 +28,42 @@ kubectl config use-context kind-aiops
 kubectl config set-context --current --namespace=shop
 ```
 
-**Open** the shop's front door on `localhost:8080` and start the named load profile, `steady`: five shoppers browsing, adding to the cart and checking out. Both run in the background.
+**Check** that the shop is running.
 
 ```
-make port-forward load
+kubectl get pods
 ```
 
-Place one order through the front door. This is the plain thing, working. The script prints the HTTP status. Right after a fresh install the first order can print `504` while the services warm up. Wait half a minute and run it again.
+Observe: 14 pods, each `Running`, with `1/1` ready (`flagd` shows `2/2`). If some are missing, run `make up-shop`. It installs the shop from the chart stored in `shop/charts`, needs no network, and waits for all 14 pods.
+
+**Open** the shop's front door on `localhost:8080`. It runs in the background.
 
 ```
-bin/try-checkout
+make port-forward
+```
+
+Place orders through the front door until three in a row go through. This is the plain thing, working: each order adds an item to a cart and checks out, and the script prints the HTTP status. After a fresh install the first orders can print `504` or `000` while the services warm up. On a busy laptop that can take a few minutes. The script says so, and keeps trying.
+
+```
+bin/try-checkout --ready
 ```
 
 [ Expected output ]
 
 ```
-200
+00:59:12 order returned 504 (0 of 3 clean orders in a row). A first order can take a few minutes on a busy laptop.
+00:59:39 order returned 200 (1 of 3 clean orders in a row). A first order can take a few minutes on a busy laptop.
+01:00:09 order returned 504 (0 of 3 clean orders in a row). A first order can take a few minutes on a busy laptop.
+01:00:21 order returned 200 (1 of 3 clean orders in a row). A first order can take a few minutes on a busy laptop.
+01:00:33 order returned 200 (2 of 3 clean orders in a row). A first order can take a few minutes on a busy laptop.
+01:00:41 order returned 200 (3 of 3 clean orders in a row). A first order can take a few minutes on a busy laptop.
+ready
+```
+
+The number of `504` lines on your screen differs. A quiet machine prints three `200` lines and `ready`. Start the load only now, after the shop answers: it adds work while the services warm up, so starting it earlier slows the first orders. The named load profile `steady` is five shoppers browsing, adding to the cart and checking out.
+
+```
+make load
 ```
 
 Predict before you go on: how many minutes will it take you to find the cause once checkout breaks? Write the number down. You will compare it with the result.
@@ -60,6 +77,8 @@ bin/baseline mark fault_start
 ```
 make fault-payment
 ```
+
+`bin/fault` edits the live flag file inside the flagd pod, and flagd reloads it within seconds. You may see a line that starts with `E1217` and ends with `Unknown stream id 1, discarding message`. It comes from `kubectl` and is harmless.
 
 Wait about ten seconds for the change to reach the payment service, then place an order again.
 
@@ -85,7 +104,7 @@ cat /tmp/checkout.out
 {"error":"Your payment could not be processed. Please check your card details and try again.","code":"PAYMENT_FAILED"}
 ```
 
-You have detected the fault. Stamp it, and start the worked diagnosis. Time is running.
+You have detected the fault. Stamp it, and start the worked diagnosis. Time is running. The times you stamp are the real time you take, so run the commands one at a time and do not paste several together.
 
 ```
 bin/baseline mark detected
@@ -94,10 +113,10 @@ bin/baseline mark detected
 The path of a checkout is frontend, then checkout, then payment. Start at the front and move back one service at a time. **Ask** the frontend what it logged for the failed orders.
 
 ```
-kubectl logs deploy/frontend --tail=50 | grep declined
+kubectl logs deploy/frontend --tail=50 | grep declined | head -3
 ```
 
-Observe: lines with `"msg":"Checkout payment declined"`. The `details` field says the card could not be charged and carries `Payment request failed. Invalid token`. The frontend is only reporting the failure. The next hop is payment.
+Observe: up to three long lines of JSON. Look for `"msg":"Checkout payment declined"`. The `details` field says the card could not be charged and carries `Payment request failed. Invalid token`. The frontend is only reporting the failure. The next hop is payment.
 
 **Ask** payment itself.
 
@@ -113,7 +132,7 @@ Something told payment to fail. In this shop the switch is a feature flag served
 kubectl logs deploy/flagd -c flagd --tail=3
 ```
 
-Observe: `filepath event: etc/flagd/demo.flagd.json WRITE`, with a timestamp a few seconds before your first 422. Someone changed the flag file. **List** the flags that are not off.
+Observe: lines that end in `filepath event: etc/flagd/demo.flagd.json WRITE`. The last `WRITE` is your change, a few seconds before your first 422. Older lines are from earlier runs. The times are in UTC, and `date -u` shows the same clock. Someone changed the flag file. **List** the flags that are not off.
 
 ```
 bin/fault list | grep -v off
@@ -135,29 +154,17 @@ bin/baseline mark diagnosed
 make fault-clear
 ```
 
-Wait about five seconds, then check that orders go through again.
+Place orders until three in a row go through again. This is how you know service is back, and it takes a few seconds on a quiet machine.
 
 ```
-bin/try-checkout
+bin/try-checkout --ready
 ```
 
-[ Expected output ]
-
-```
-200
-```
-
-Stamp the restore and write down the active human minutes: the minutes you were reading and typing, not waiting. Use your own number here. The time between detect and restore is its upper limit.
+Observe: it ends with `ready`. Now stamp the restore, and write down the active human minutes: the minutes you were reading and typing, not waiting. Replace the `8` with your own number. The time between detect and restore is its upper limit. Then print the file.
 
 ```
 bin/baseline mark restored
-```
-
-```
 bin/baseline minutes 8
-```
-
-```
 bin/baseline show
 ```
 
@@ -171,25 +178,9 @@ The proof is `evals/baseline.json`, not your memory of the lab. `bin/baseline sh
 
 ## Part B: Run the traditional automation
 
-Most teams already have automation for this: count the errors, and when a threshold is crossed, restart the thing that looks broken. `bin/restart-on-errors` is that script. The main loop is below.
+Most teams already have automation for this: count the errors, and when a threshold is crossed, restart the thing that looks broken. `bin/restart-on-errors` is that script, and you can read it in about a minute. It places 5 test orders at once. If 3 or more fail, it restarts the payment deployment, tests again, and records both counts in `evals/baseline.json`.
 
-`file: bin/restart-on-errors`
-
-```
-for _ in $(seq "$MAX_CHECKS"); do
-  before=$(failures)                       # how many of WINDOW test orders failed
-  if [ "$before" -ge "$THRESHOLD" ]; then  # static threshold: 3 of 5 by default
-    kubectl rollout restart deploy/payment -n "$NS"
-    kubectl rollout status deploy/payment -n "$NS" --timeout=120s
-    after=$(failures)
-    bin/baseline restart "$before" "$after"
-    exit 0
-  fi
-  sleep "$INTERVAL"
-done
-```
-
-Trip the same fault again, then start the script.
+Trip the same fault again, then start the script. It takes about one to three minutes, and up to five on a very busy machine. It can look quiet for a while, because the test orders are waiting for their answers, and it prints a line each time a step finishes.
 
 ```
 make fault-payment
@@ -202,12 +193,17 @@ bin/restart-on-errors
 [ Expected output ]
 
 ```
-18:03:24 5 of 5 test orders failed (threshold 3)
+20:01:08 placing 5 test orders at once, every 10 s, restart when 3 or more fail. Whole run: one to three minutes.
+20:01:41 5 of 5 test orders failed (threshold 3)
 threshold crossed: restarting deployment/payment
 deployment.apps/payment restarted
+Waiting for deployment spec update to be observed...
+Waiting for deployment spec update to be observed...
 Waiting for deployment "payment" rollout to finish: 0 out of 1 new replicas have been updated...
 Waiting for deployment "payment" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "payment" rollout to finish: 1 old replicas are pending termination...
 deployment "payment" successfully rolled out
+20:03:09 rollout finished, testing again
 after the restart: 5 of 5 test orders failed
 restart_script recorded
 ```
@@ -224,7 +220,7 @@ make fault-clear
 
 :::note[This run is recorded]
 
-Everything in Part C is a recording supplied with the course. The agent did not run on your machine and nothing here calls a model. In the live labs from M5, a replayed run goes through the same checks as a live one and is marked as a replay.
+Everything in Part C is a recording supplied with the course, so its times, such as `17:14:19Z`, are not yours. The agent did not run on your machine and nothing here calls a model. In the live labs from M5, a replayed run goes through the same checks as a live one and is marked as a replay.
 
 :::
 
@@ -274,10 +270,21 @@ e5  config  paymentFailure has defaultVariant 100%. flagd reloaded its flag file
 Compare it with Part A. Evidence e2, e3 and e5 are the three things you did by hand. Evidence e4 is what would have stopped the restart script. **See** how each piece of evidence was gathered: every item names a `tool_call`, which is a line in the log.
 
 ```
-jq -r '"\(.seq)  \(.input)"' runs/recorded/m1-paymentFailure/tool-calls.jsonl
+jq -r '"\(.seq)  \(.tool)  \(.input[0:70])"' runs/recorded/m1-paymentFailure/tool-calls.jsonl
 ```
 
-Observe: six calls, five reads and one `submit_answer`. The agent only reads. Its answer cites the call behind every claim, and the answer is checked against its format outside the agent.
+[ Expected output ]
+
+```
+1  bash  tools/prom-query 'sum by (http_response_status_code) (increase(http_se
+2  bash  kubectl logs deploy/frontend -n shop --since=5m | grep 'Checkout payme
+3  bash  kubectl logs deploy/payment -n shop --since=5m | grep 'Payment request
+4  bash  kubectl get pods -n shop -l app.kubernetes.io/component=payment
+5  bash  tools/flag-state --flag paymentFailure
+6  submit_answer  answer.json
+```
+
+Observe: six calls, with each input cut to 70 characters: five reads and the last one, `submit_answer`. The names `tools/prom-query` and `tools/flag-state` are helpers the agent had. You build tools like them in M3. The agent only reads. Its answer cites the call behind every claim, and the answer is checked against its format outside the agent.
 
 Record what the agent asked for, so the baseline file shows you read it. Then run the check.
 
@@ -333,6 +340,7 @@ Expected answers, from how the slim profile is built (not every flag was run dur
 
 - `bin/try-checkout` prints nothing or `000`: the port-forward is not running. Run `make port-forward` again.
 - The order still returns `200` right after `make fault-payment`: wait ten seconds and try again.
+- The first orders print `504`, `000` or `500` after a fresh install, or while the load is running: the services are still warming up, and on a busy laptop that can take a few minutes. Run `bin/try-checkout --ready` and let it wait. If it gives up after ten minutes, check `kubectl get pods` for a pod that is not `Running`, and give the container VM more CPUs.
 - `make check-m1` fails a time check: run `bin/baseline show` and look at which of the four times is missing. Stamp it with `bin/baseline mark <name>`, or start over with `bin/baseline reset`.
 
 ## Teardown

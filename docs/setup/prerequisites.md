@@ -1,83 +1,71 @@
 # Prerequisites
 
-Before you start **AIOps for Enterprises**, make sure both **you** and **your machine** are ready. This page
-covers what you should already know, what hardware you need, and how to get the course repository. The
-next page — [Environment](environment.md) — covers installing and verifying every tool.
+Before you start **AIOps for Enterprises**, make sure both you and your machine are ready. This page covers what you should already know, what hardware you need, and where the labs live. The next page, [Environment](environment.md), installs and checks every tool.
 
 ## What you should already know
 
-This course is written for **Tech team leads, software engineers, AIOps engineers and DevOps engineers; All Levels**. Concretely, you should be comfortable with:
+This course is written for tech team leads, software engineers, AIOps engineers and DevOps engineers, at all levels. You should be comfortable with:
 
-- Linux or macOS command line
-- Basic Kubernetes: pods, deployments, services; kubectl get, describe, logs
-- Reading a short Python script and a SQL query
-- No machine learning background needed
+- The Linux or macOS command line.
+- Basic Kubernetes: pods, deployments and services, and the commands `kubectl get`, `kubectl describe` and `kubectl logs`. M1 also uses `kubectl rollout restart` and `kubectl rollout status`, and each one is explained where it first appears.
+- Reading a short Python script and a SQL query.
 
-{/*
-  AUTHORING: replace prereq_knowledge_md with a short bulleted list of concrete, verifiable skills the
-  learner must already have (framed as "you can X without a reference"), plus a one-line pointer to a
-  foundational course if they don't. Keep it domain-specific to this course — do NOT re-teach it here.
-*/}
+You do not need a machine learning background, and you do not need experience of being on call. This is an operations course: M1 explains what an incident is, what on-call means and what an SRE (site reliability engineer) does, before it asks you to fix one.
 
 ## System requirements
 
-Every lab in this course runs **locally** unless a module states otherwise — see the Environment page for
-the exact per-tool requirements.
+Every lab runs on your own machine unless a module says otherwise.
 
 | Requirement | Minimum | Recommended |
 |---|---|---|
-| RAM | 8 GB (container VM set to 5 GB) | 16 GB |
-| CPU | 4 cores | 8 cores |
+| RAM | 8 GB, with the container VM set to at least 4 GiB | 16 GB |
+| CPU | 4 cores, with 2 given to the container VM | 8 cores, with 4 given to the VM |
 | Free disk | 15 GB | 40 GB |
-| OS | macOS 13+, Windows 10/11 with WSL2, or a recent Linux (Ubuntu 22.04+, Fedora 39+) | — |
+| OS | macOS 13 or newer, Windows 10 or 11 with WSL2, or a recent Linux (Ubuntu 22.04 or newer, Fedora 39 or newer) | |
 
-Supported architectures: Apple Silicon (arm64) and Intel/AMD (amd64). On Windows, labs run **inside
-WSL2** (Ubuntu recommended) — a native PowerShell shell is not a supported lab shell.
+The container VM is the small Linux machine that runs your containers. The shop and the cluster used about 2.1 GiB of it under load, so 4 GiB leaves a buffer. A busy laptop with a 2-CPU VM works, but the shop answers slowly, and 4 CPUs is noticeably better.
+
+Apple Silicon (arm64) and Intel or AMD (amd64) are both supported. On Windows, labs run inside WSL2. A PowerShell prompt is not a supported lab shell.
 
 ## Get the course repo
 
-All labs live in one repository. Clone it now:
+All labs live in one repository. Clone it under your home directory.
 
-```bash
+```
 git clone https://github.com/schoolofdevops/503-aiops-labs.git
-cd 503-aiops-labs
+cd 503-aiops-labs/labs/aiops-lab
 ```
 
-:::warning[Every lab command runs from the repo root]
+:::warning[Labs run from labs/aiops-lab]
 
-Unless a lab explicitly says otherwise, **every command in every lab assumes your current directory is
-the root of this repo** (the `503-aiops-labs/` directory you just entered). If a command fails with "No
-such file or directory", you are probably in the wrong directory — `cd` back to the repo root.
+The commands in the M1 lab, and in every lab after it, run from the `labs/aiops-lab` folder of the clone. That is the folder with the `Makefile` and the `bin/` scripts. From the top of the repository, `make` will answer `No rule to make target`, so run `cd labs/aiops-lab` first. Each lab page opens with that `cd`.
 
 :::
 
 :::warning[Clone under your home directory]
 
-Clone the repo under your **home directory**, not `/tmp` or a system path. If any part of the lab
-environment shares host files into a VM (for example a container runtime running in a lightweight VM, or
-WSL2), only certain host paths are shared into that VM — your home directory almost always, `/tmp` and
-system paths often not. A repo outside the shared paths can fail environment creation with a cryptic
-timeout because a mounted file silently becomes an empty directory inside the VM.
+If your container engine runs in a light VM (Colima, Docker Desktop, WSL2), only some folders of your computer are shared into it. Your home directory almost always is, and `/tmp` and system paths often are not. A repository outside the shared folders can make cluster creation fail with a timeout, because a mounted file silently becomes an empty folder inside the VM.
 
 :::
 
-## Repo layout — where you'll live
+## What is in the repo
 
 ```text
 503-aiops-labs/
-├── labs/
-│   ├── clusters/     # environment-profile library (if this course uses shared environments)
-│   ├── tools/        # any live domain tooling shipped with the course
-│   └── mN/           # per-module materials: manifests/configs + checks.json
-└── ...               # (site source + planning docs live in the private src repo, not here)
+└── labs/
+    ├── aiops-lab/        the project you grow, module by module
+    │   ├── Makefile      short names for the commands: make cluster, make prep, make check-tools
+    │   ├── bin/          small scripts: try-checkout, fault, baseline, restart-on-errors
+    │   ├── shop/         the cluster file, the chart and the load profile for the shop
+    │   ├── telemetry/    the collector and observability settings, used from M2
+    │   ├── runs/         recorded agent runs, and logs from your own runs
+    │   └── evals/        your measurements, such as the manual baseline you record in M1
+    ├── m1/               the checks for module 1
+    └── skills/           the practices the agent follows, from the later modules
 ```
 
-{/*
-  AUTHORING: adjust this tree to the actual labs/ layout this course scaffolds. Keep it to the two or
-  three directories a learner actually touches. Never reference the private src repo here.
-*/}
+Later modules add files to `aiops-lab/`, and each lab says when it does.
 
 ## Next step
 
-Head to [Environment](environment.md) to install the toolchain and run the verification probe. Do not
-start Module 1 until every probe command passes.
+Go to [Environment](environment.md) to install the toolchain, create the cluster and run the checks. Do not start Module 1 until `make check-tools` passes.

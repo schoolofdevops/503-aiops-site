@@ -4,7 +4,7 @@
 
 <Slides src="decks/m1-introduction-to-aiops.html" title="M1 — Introduction to AIOps and the Manual Baseline" />
 
-This module needs only the setup page: the tools installed and a small practice cluster (a group of machines that runs your apps) named `aiops`, created with a tool called `kind`. The starting state is a fresh clone of the labs repository. If you skip the lab, `make catch-up-m2` gives you a recorded baseline, so that module 12 still works. The course map is at the end of this page.
+This module needs only the setup page: the tools installed and a small practice cluster (a group of machines that runs your apps) named `aiops`, created with a tool called `kind`. The starting state is the finished setup: `make check-tools` passes, the cluster exists and `make prep` has left the shop running. If you skip the lab, run `make catch-up-m2` from the `labs/aiops-lab` folder. It checks that the shop is running with every flag off, and it copies in a recorded baseline if you have none, so that module 12 still works. All twelve modules are listed on the [introduction page](../intro.md).
 
 ## The job — explain AIOps and what it would have changed
 
@@ -65,7 +65,7 @@ Vendors sell the same ideas as full-stack AIOps platforms (one product for all s
 
 ## The three paths — data, decision and action
 
-Think of a city water system. Big pipes carry all the water, all the time. That is our data path. A control room reads a short report and decides what to do. That is the decision path. A locked gate is the only thing that opens a valve, and it opens only with a signed order. That is the action path, and the gate is our policy gate. Nobody asks the control room to carry the water, and nobody lets it open a valve without the gate. Your system has the same three paths.
+Think of a city water system. Big pipes carry all the water, all the time. That is our data path. A control room reads a short report and decides what to do. That is the decision path. A locked gate is the only thing that opens a valve, and it opens only with a signed order. That is the action path, and the gate is our **policy gate**, a check that compares each requested action with written rules and waits for a human to approve it. Nobody asks the control room to carry the water, and nobody lets it open a valve without the gate. Your system has the same three paths.
 
 ```mermaid
 flowchart LR
@@ -110,24 +110,9 @@ Think of a new engineer joining your team. First they read and suggest. Next the
 
 In production you apply this per runbook. First comes shadow mode: the agent answers and nobody acts on it. Then come approved requests. A fix runs with no human only after replays (running the agent on past incidents) and a pilot (a small trial). In the recorded run you read in the lab, the agent is at L2. It asks for `runbook-flag-off` and waits.
 
-## Course map — twelve modules, one running shop
+## Course map: twelve modules, one running shop
 
-You grow one repository, `aiops-lab/`, around a trimmed version of the OpenTelemetry Demo, a free sample online shop. It runs on `kind`. Each module adds one capability and starts from one request from the team.
-
-| Module | The system gains |
-|---|---|
-| M1 | A shop that breaks on demand, and a manual baseline |
-| M2 | Telemetry for all four signals, and a safe export of a time window |
-| M3 | Topology, ownership and change data, and the tool surface (the set of tools the agent may call) |
-| M4 | Detectors that flag a problem as a finding, and the first agent run from a finding |
-| M5 | Alert noise turned into a few incidents with a triage summary |
-| M6 | Root cause reports with checkable evidence and past incidents |
-| M7 | Capacity forecasts and scheduled reviews |
-| M8 | Guarded remediation: request, approve, run, verify, record |
-| M9 | ITSM tickets and a console with no API |
-| M10 | Runs started by an alert, and the agent with its settings packaged as one installable bundle |
-| M11 | Governance, security and drift (the agent slowly changing from what you approved) |
-| M12 | Evaluation, ROI (what the agent saves against what it costs) and a final capstone incident |
+You grow one repository, `aiops-lab/`, around a trimmed version of the OpenTelemetry Demo, a free sample online shop. It runs on `kind`. Each module adds one capability and starts from one request from the team. The [introduction page](../intro.md) lists all twelve.
 
 At the end, an alert starts the agent. It investigates, cites evidence, requests a fix, waits for approval, verifies recovery, updates the ticket and builds an incident page. That finished system is what the recorded run in Part C of the lab shows, on the same fault you break by hand in Part A.
 
