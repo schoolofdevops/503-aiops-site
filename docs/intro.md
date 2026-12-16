@@ -28,5 +28,5 @@ Tech team leads, software engineers, AIOps engineers and DevOps engineers; All L
 ## How to use this course
 
 Each module is a **Lesson** (concepts + analogies + diagrams), a **Lab** (copy-runnable, validated
-live), and a **Quiz**. Work them in order; the project spine — One aiops-lab/ repository grown module by module around the trimmed OpenTelemetry Demo shop on kind: telemetry, context, detectors, correlator, root cause analysis, forecasting, a gated executor, an ITSM stub and an operations agent, ending in an alert-triggered capstone incident. Recurring team: the Astronomy Shop platform team (Lena, Priya, Marcus, Dev) preparing for the Meteor Shower Sale. — grows across
+live), and a **Quiz**. Work them in order. One project, the `aiops-lab/` repository built around a small online shop on Kubernetes, grows across
 modules into the capstone.

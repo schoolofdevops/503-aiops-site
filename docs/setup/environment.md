@@ -20,7 +20,7 @@ The lab environment for this course is **kind cluster**. You need these tools:
 - **duckdb** — probe: `duckdb --version`
 - **claude or codex** — probe: `claude --version || codex --version`
 
-- **Spine:** `aiops-lab/` (repository, grow-in-place)
+- **Lab project:** `aiops-lab/`, one repository you grow module by module
 
 One-time setup of about 30 minutes before M1: install and probe tools, set the container VM to 5 GB, create the kind cluster, pre-pull images, run make check-agent or choose replay-only, and a five-minute kubectl readiness exercise. Base profile: trimmed OpenTelemetry Demo (14 pods), otelcol-k8s, grafana/otel-lgtm, Alertmanager. See outline.md section 4.
 
@@ -88,8 +88,8 @@ duckdb --version
 claude --version || codex --version
 ```
 
-Each probe must return without error and print a version. Compare against the expected-shape table the
-scaffold generates from `lab.tools` (name → probe → expected output shape). If any probe fails, fix it
+Each probe must return without error and print a version. Compare against the expected-output table the
+scaffold generates from `lab.tools` (name → probe → expected output). If any probe fails, fix it
 before continuing — the first module assumes all of them pass.
 
 ## Troubleshooting
