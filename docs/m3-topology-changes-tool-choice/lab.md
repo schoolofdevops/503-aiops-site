@@ -54,33 +54,16 @@ Observe: a number above zero after the order counts (here 18 edges). If you see 
 Now the edges themselves. This is the query that `bin/topology` runs, with the window of the last 30 minutes.
 
 ```
-bin/tq promql 'sum by (client, server) (increase(traces_service_graph_request_total[30m]))'
+bin/tq promql 'sum by (client, server) (increase(traces_service_graph_request_total[30m]))' | grep server=payment
 ```
 
 [ Expected output ]
 
 ```
-client=cart server=valkey-cart	764.588
-client=cart server=flagd	612.275
-client=frontend-proxy server=frontend	135.165
-client=checkout server=flagd	135.165
-client=checkout server=cart	135.165
-client=frontend server=cart	133.147
-client=product-catalog server=astronomy-db	135.165
-client=shipping server=quote	67.582
-client=checkout server=currency	135.165
-client=frontend server=checkout	67.582
 client=checkout server=payment	67.582
-client=checkout server=product-catalog	67.582
-client=checkout server=shipping	135.165
-client=user server=flagd	274.364
-client=checkout server=email	67.582
-client=user server=frontend-proxy	135.165
-client=payment server=flagd	31.269
-client=frontend server=product-catalog	67.582
 ```
 
-Observe: one line for each pair of `client` and `server`. Find the line where `server=payment`. Its `client` is the caller. The `user` lines are callers that sent no spans of their own, virtual nodes. The counts are not whole numbers because `increase()` estimates over the window, and your numbers will differ. The topology file rounds them.
+Observe: without the `grep` the query prints one line for each pair of `client` and `server`; the next command prints them all. On the `server=payment` line, the `client` is the caller. The counts are not whole numbers because `increase()` estimates over the window, and your numbers will differ. The topology file rounds them.
 
 **Write** the topology file from these counters.
 
@@ -112,7 +95,7 @@ context/topology.json: 18 edges between 14 services (window 30m)
   user             -> frontend-proxy      136 requests  7 failed  (virtual_node)
 ```
 
-Observe: a line that says how many edges and services it found, then one line per edge. The `failed` counts on `checkout -> cart` come from the cart fault of module 2, still inside the 30-minute window. The file `context/topology.json` also records `generated_at`, because the agent must know how old the map is.
+Observe: a line that says how many edges and services it found, then one line per edge. The `user` lines are callers that sent no spans of their own, virtual nodes. The `failed` counts on `checkout -> cart` come from the cart fault of module 2, still inside the 30-minute window. The file `context/topology.json` also records `generated_at`, because the agent must know how old the map is.
 
 Ask the helper the two questions Dev's complaint starts with. Predict first: which services call payment, and which does checkout call?
 
@@ -336,7 +319,7 @@ PASS  one read-only query through the server answered: {"content": [{"type": "te
 
 Observe: the protocol version the server answered with, the number of tools (25 here), and the bytes of their descriptions and schemas (about 38 KB). The agent carries those bytes on every run that loads this server. Write the numbers down. The same command makes one read-only query, so it also proves the token works. The server is `mcp-grafana` 2.7.0, started with `--disable-write` and the five tool groups `search`, `datasource`, `prometheus`, `loki` and `tempo`.
 
-Usage note before the first agent run. A module 2 run took 3 turns, 10 seconds and $0.0695. The runs in this lab, measured while the lab was validated, took 6 to 9 turns, 14 to 33 seconds and $0.07 to $0.23 each; the whole of Parts D and E is about 6 runs and about $1. A run here is limited to 12 turns, 240 seconds and $0.75 (set in `bin/operator`). A run that hits a limit is recorded as failed and is not retried. If you have no `claude` or `codex` command, or you hit a limit, use the recorded runs in `runs/recorded/m3-cli`, `m3-http` and `m3-mcp`: `bin/surface-compare` reads them when it finds no run of yours.
+Usage note before the first agent run. A module 2 run took 3 turns, 10 seconds and $0.0695. The runs in this lab, measured while the lab was validated, took 6 to 9 turns, 14 to 33 seconds and $0.07 to $0.22 each; Parts D and E together are 5 runs and about $0.73. A run here is limited to 12 turns, 240 seconds and $0.75 (set in `bin/operator`). A run that hits a limit is recorded as failed and is not retried. If you have no `claude` or `codex` command, or you hit a limit, use the recorded runs in `runs/recorded/m3-cli`, `m3-http` and `m3-mcp`: `bin/surface-compare` reads them when it finds no run of yours.
 
 **Run** the question through the command-line helper. The agent may use the Bash tool for `ctx` only.
 
@@ -362,7 +345,7 @@ SURFACE=mcp bin/operator "What calls payment, and what changed in the last hour?
 
 Observe: the input token count is the largest of the three (108,262 here, $0.22) with only 4 data calls, one more than the helper. Most of the difference is the menu card: the 25 tool descriptions are sent again on every turn, and the input count adds up every turn. The MCP tools also return longer results than the helper does.
 
-Put the three side by side. The script reads each run's `answer.json` and `tool-calls.jsonl` and never calls a model.
+Predict first: which surface used the most input tokens, and which answer carries a last good revision? Then put the three side by side. The script reads each run's `answer.json` and `tool-calls.jsonl` and never calls a model.
 
 ```
 bin/surface-compare
@@ -396,7 +379,21 @@ RUN_PREFIX=m3 bin/operator "What does checkout call, who owns checkout, and what
 
 Observe: the agent can read the service graph and the Kubernetes events, but it has no way to read the CMDB or the ledger. In the validated run the verdict was `not_enough_evidence`, `owners` was empty, and the rollouts it listed carried no last good revision. It did not invent an owner. It took 7 data calls and cost $0.18.
 
-Open `operator/permissions.json` in your editor. This is the one edit. Add the rule `Bash(ctx *)` to the list.
+First look at the file as it is now.
+
+```
+cat operator/permissions.json
+```
+
+[ Expected output ]
+
+```
+{
+  "allow": ["mcp__grafana"]
+}
+```
+
+Open `operator/permissions.json` in your editor. This is the one edit. Add the rule `Bash(ctx *)` to the list, keeping `mcp__grafana`.
 
 ```json
 {
@@ -404,7 +401,7 @@ Open `operator/permissions.json` in your editor. This is the one edit. Add the r
 }
 ```
 
-The space before the star is part of the rule. It lets `ctx calls` through and does not match `ctx-edit`. The hook in `operator/hooks/pre-tool.py` is the second layer: it refuses anything but the four read commands, even if a rule is written too wide. Run the same question again.
+The space before the star is part of the rule. It lets `ctx calls` through and does not match `ctx-edit`. The hook in `operator/hooks/pre-tool.py` is the second layer: it allows only the four read commands and narrow GET requests to the Grafana data source proxy, even if a rule is written too wide. Run the same question again.
 
 ```
 RUN_PREFIX=m3 bin/operator "What does checkout call, who owns checkout, and what changed in the last hour? Give the last good revision of any change and the last_verified date of each owner."

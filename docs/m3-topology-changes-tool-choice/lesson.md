@@ -29,6 +29,9 @@ flowchart LR
   CO --> CU[currency]
   CO --> S[shipping]
   CO --> CA[cart]
+  CO --> E[email]
+  CO --> FL[flagd]
+  CO --> PC[product-catalog]
 ```
 
 Two details matter when an agent reads this. First, a service that sends no spans of its own still appears, as a **virtual node**: if a client span names a peer and no server span matches, the peer becomes a node, and an untraced caller is named `user`. Second, the processor must see both sides of a call, and all spans of one trace. So a missing edge means "not seen in this window", not "no dependency". A job that calls payment once a day will not appear in a 30-minute window.
@@ -90,11 +93,11 @@ MCP is a protocol, a fixed set of rules for the messages two programs exchange. 
 - **Extensions.** Tasks (long-running work) moved out of the core into an optional extension, agreed between client and server.
 - **Trust.** Clients must treat tool annotations as untrusted unless the server is trusted, and there should always be a human in the loop who can deny a tool call.
 
-Which revision `mcp-grafana` speaks is something you read from the server, not assume: `make check-mcp` prints the protocol version it negotiated. For `mcp-grafana` 2.7.0 that is 2025-11-25, one revision behind the one described above, and the check still performs the `initialize` handshake.
+Which revision `mcp-grafana` speaks is something you read from the server, not assume: `make check-mcp` prints the protocol version it negotiated. The lab's check asks for 2025-11-25 and `mcp-grafana` 2.7.0 answers with 2025-11-25, one revision behind the one described above; the check still performs the `initialize` handshake.
 
 ### Restrict the agent to an allowlist of reads
 
-Claude Code checks permission rules in the order deny, then ask, then allow, and the first match decides. To let the agent run the read helper and nothing else, you add one rule, `Bash(ctx *)`. The space before the star is part of the rule: `Bash(ctx *)` does not match `ctx-edit`, but `Bash(ctx*)` would. The docs also warn that Bash rules which constrain arguments are fragile. So the rule is one layer, the hook (a small script Claude Code runs before every tool call, built in module 2) that refuses anything but the four read commands (`ctx calls`, `ctx depends`, `ctx owner` and `ctx changes`) is the second, and the read-only identities are the real boundary. `ctx-edit`, the write command, is for people.
+Claude Code checks permission rules in the order deny, then ask, then allow, and the first match decides. To let the agent run the read helper and nothing else, you add one rule, `Bash(ctx *)`. The space before the star is part of the rule: `Bash(ctx *)` does not match `ctx-edit`, but `Bash(ctx*)` would. The docs also warn that Bash rules which constrain arguments are fragile. So the rule is one layer, the hook (a small script Claude Code runs before every tool call, built in module 2) that allows only the four read commands (`ctx calls`, `ctx depends`, `ctx owner` and `ctx changes`) and narrow GET requests to the Grafana data source proxy is the second, and the read-only identities are the real boundary. `ctx-edit`, the write command, is for people.
 
 ### UTCP and the browser
 
