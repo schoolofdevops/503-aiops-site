@@ -2,13 +2,13 @@
 
 **Milestone:** The checkout path is visible in all four signals, and a redacted window is exported.
 
-This module needs the running shop from module 1: the cluster `aiops`, the 14 shop pods and every flag off. If you skipped module 1, run `make catch-up-m2` from the `labs/aiops-lab` folder. It starts the shop and clears the flags, and that is the starting state for this module.
+This module needs the running shop from module 1: the cluster `aiops`, the 14 shop pods and every feature flag off. A feature flag is a built-in switch in the shop; module 1 used one to turn on a fault. If you skipped module 1, run `make catch-up-m2` from the `labs/aiops-lab` folder. It starts the shop and clears the flags, and that is the starting state for this module.
 
 ## The job — see the whole checkout path in one place
 
 Priya leads on-call at Astronomy Shop. After last year's outage she said: "I had four terminals open and still could not see the request path. I want every signal for checkout in one place."
 
-She is describing a pipeline problem before it is a tool problem. The shop already produces the evidence. It sits in four places, in four formats, with no shared key. In this module you collect it, clean it, connect it and export a slice of it. The agent you meet at the end reads this telemetry, so what you build here limits what the agent can ever know.
+She is describing a pipeline problem before it is a tool problem. The shop already produces the evidence. It sits in four places, in four formats, with no shared key. In this module you collect it, clean it, connect it and export a slice of it. The agent you meet at the end, an AI model such as Claude or Codex that calls tools to read your systems and answers in a fixed format, reads this telemetry, so what you build here limits what the agent can ever know.
 
 ## The four signals — one question each
 
@@ -39,7 +39,7 @@ flowchart LR
   L --> G[Grafana, your queries, the agent]
 ```
 
-Why put a Collector in the middle at all? Because it is the one place where you can fix things for every service at once. Add the Kubernetes pod name to every signal. Remove a card number before it is stored. Drop an attribute that is costing you money. Without it, each of those is a code change in fourteen services.
+Why put a Collector in the middle at all? Because it is the one place where you can fix things for every service at once. Add the Kubernetes pod name to every signal. Remove a card number before it is stored. Drop an attribute (a key-value pair attached to a signal, such as `service=cart`) that is costing you money. Without it, each of those is a code change in fourteen services.
 
 The lab uses **grafana/otel-lgtm**, one pod that bundles Loki (logs), Grafana, Tempo (traces) and Prometheus (metrics), so you can run a full backend on a laptop. In production these run as separate, scaled services. The idea does not change.
 
@@ -57,7 +57,7 @@ One more point on keys. The Collector's `k8s_attributes` processor adds the pod 
 
 ## Telemetry at scale — cardinality, sampling, buffering and cost
 
-**Cardinality** is the number of distinct time series a metric produces. A series exists for every distinct combination of label values. Think of a wedding register. A line per table is short. A line per guest, repeated for every course served, is a book. A metric with a label for `service` and `status_code` has a few dozen series. Add a label whose value is different on every request, such as a user id or a trace id, and it has a new series for every request.
+**Cardinality** is the number of distinct time series a metric produces. A series exists for every distinct combination of label values. A label is what Prometheus calls a metric's attribute: the same key-value pair under another name. Think of a wedding register. A line per table is short. A line per guest, repeated for every course served, is a book. A metric with a label for `service` and `status_code` has a few dozen series. Add a label whose value is different on every request, such as a user id or a trace id, and it has a new series for every request.
 
 That is the failure you will trigger in the lab. The shop has a feature flag, `cartMetricCardinalityOverflow`, that adds the current trace id to a cart latency metric. Nothing breaks. No alert fires. The series count and the bill rise, and queries slow down. You find the attribute, drop it in one Collector processor, and measure again. The Collector is the right place for this fix because the attribute comes from application code you may not own.
 
