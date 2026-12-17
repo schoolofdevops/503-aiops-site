@@ -90,7 +90,7 @@ MCP is a protocol, a fixed set of rules for the messages two programs exchange. 
 - **Extensions.** Tasks (long-running work) moved out of the core into an optional extension, agreed between client and server.
 - **Trust.** Clients must treat tool annotations as untrusted unless the server is trusted, and there should always be a human in the loop who can deny a tool call.
 
-Which revision `mcp-grafana` speaks is something you read from the server, not assume: `make check-mcp` prints the protocol version it negotiated.
+Which revision `mcp-grafana` speaks is something you read from the server, not assume: `make check-mcp` prints the protocol version it negotiated. For `mcp-grafana` 2.7.0 that is 2025-11-25, one revision behind the one described above, and the check still performs the `initialize` handshake.
 
 ### Restrict the agent to an allowlist of reads
 
