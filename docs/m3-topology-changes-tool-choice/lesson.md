@@ -4,13 +4,13 @@
 
 <Slides src="decks/m3-topology-changes-tool-choice.html" title="M3 — Service Topology, Change Data and Agent Tool Choice" />
 
-This module needs the telemetry stack from module 2: the shop, the Collector, the LGTM pod, and the agent's read-only identities. If you skipped module 2, run `make catch-up-m3` from the `labs/aiops-lab` folder. It starts the shop, installs the telemetry stack and makes the identities, and that is the starting state for this module.
+This module needs the telemetry stack from module 2: the shop, the Collector (the OpenTelemetry service that receives every signal and forwards it), the LGTM pod (one pod that holds Grafana for dashboards, Prometheus for metrics, Loki for logs and Tempo for traces), and the agent's read-only identities. If you skipped module 2, run `make catch-up-m3` from the `labs/aiops-lab` folder. It starts the shop, installs the telemetry stack and makes the identities, and that is the starting state for this module.
 
 ## The job — know what depends on what, who owns it and what changed
 
 Dev owns checkout and payment. After last year's outage he said: "Every time something breaks, checkout gets blamed. Half the time someone deployed something else ten minutes earlier. Can the system know what depends on what, and what changed?"
 
-Telemetry tells you that something is wrong and where it hurts. It does not tell you who calls payment, who to phone about shipping, or that currency was deployed at 10:40. Those are three facts of a different kind: **topology** (what depends on what), **ownership** (who is responsible) and **change data** (what changed, and what to go back to). Together we call them **context**. An agent with telemetry and no context can say "checkout is failing". With context it can say "checkout is failing, it calls currency, and currency was deployed twelve minutes ago".
+Telemetry tells you that something is wrong and where it hurts. It does not tell you who calls payment, who to phone about shipping, or that currency was deployed at 10:40. Those are three facts of a different kind: **topology** (what depends on what), **ownership** (who is responsible) and **change data** (what changed, and what to go back to). Together we call them **context**. (Later in this module "context" also means the text sent to the model; the lesson says which.) An agent with telemetry and no context can say "checkout is failing". With context it can say "checkout is failing, it calls currency, and currency was deployed twelve minutes ago".
 
 In this module you build all three as small files, then decide how the agent reads them.
 
@@ -18,7 +18,7 @@ In this module you build all three as small files, then decide how the agent rea
 
 Think of two maps of a city. One is the planning department's map of every road ever sanctioned. The other is drawn from GPS traces of phones, so it shows only roads people really drove on last week. Your tracing data is the second kind: what actually talked to what.
 
-When checkout calls payment, the trace holds two spans (timed steps): a **client span** on the caller's side and a **server span** on the callee's side. Tempo, the trace store in the LGTM pod, pairs them and counts one request on an edge from `client` to `server`. It writes the counts into Prometheus as `traces_service_graph_request_total`, with failures in `traces_service_graph_request_failed_total`. Both carry the labels `client`, `server` and `connection_type`.
+When checkout calls payment, the trace holds two spans (timed steps): a **client span** on the caller's side and a **server span** on the callee's side. Tempo, the trace store in the LGTM pod, pairs them and counts one request on an edge from `client` to `server`. It writes the counts into Prometheus as `traces_service_graph_request_total`, with failures in `traces_service_graph_request_failed_total`. Both carry the labels (key-value pairs attached to every metric sample) `client`, `server` and `connection_type`.
 
 ```mermaid
 flowchart LR
@@ -57,9 +57,9 @@ Who writes the ledger matters: a ledger a person fills in afterwards is the firs
 
 ## How an agent works — one recorded run
 
-Think of a new colleague on the on-call rota. You ask a question. They look something up, read what came back, and either look up something else or answer. An agent runs the same loop: the model reads the question, asks for a tool call, the tool returns a result, and the model reads that and either calls again or answers. Limits end it: turns, time and budget.
+An agent is an AI language model, the model, that can call tools and act on what they return. Think of a new colleague on the on-call rota. You ask a question. They look something up, read what came back, and either look up something else or answer. An agent runs the same loop: the model reads the question, asks for a tool call, the tool returns a result, and the model reads that and either calls again or answers. Limits end it: turns, time and budget.
 
-The recorded run from module 2, `runs/recorded/m2-cartFailure`, shows it in small. It took 3 turns: one Prometheus query through the Grafana tool, the result, and the answer in the required format. It reports 46,112 input tokens and 626 output tokens, in 10 seconds, for $0.0695. Only one data tool call, yet a large input count, because every turn sends the instructions, the tool descriptions and everything said so far to the model again.
+The recorded run from module 2, `runs/recorded/m2-cartFailure`, shows it in small. It took 3 turns: one Prometheus query through the Grafana tool, the result, and the answer in the required format. It reports 46,112 input tokens (the pieces of text sent to the model; a token is roughly three quarters of a word) and 626 output tokens (the text the model wrote back), in 10 seconds, for $0.0695. Only one data tool call, yet a large input count, because every turn sends the instructions, the tool descriptions and everything said so far to the model again.
 
 ## Tool surfaces — CLI helper, HTTP API, MCP and browser
 
@@ -79,14 +79,14 @@ flowchart LR
   G --> D[Prometheus and Loki]
 ```
 
-The menu card is the cost you will measure. Each tool an MCP server offers has a name, a description and an input schema, and the agent carries all of them in context on every run, whether it uses them or not. `mcp-grafana` has many tool groups. Some are off by default, `--enabled-tools` turns one on, and `--disable-write` skips the tools that change things. The course loads five groups: search, datasource, prometheus, loki and tempo. You measure the cost in the lab. 
+The menu card is the cost you will measure. Each tool an MCP server offers has a name, a description and an input schema, and the agent carries all of them in the model's context, the text it is sent on every turn, on every run, whether it uses them or not. `mcp-grafana` has many tool groups. Some are off by default, `--enabled-tools` turns one on, and `--disable-write` skips the tools that change things. The course loads five groups: search, datasource, prometheus, loki and tempo. You measure the cost in the lab. 
 
 ### MCP in brief, and what the 2026 revision changes
 
-MCP is a protocol of JSON-RPC messages between a host (the AI application), a client inside it, and servers. Servers offer tools, resources and prompts. The current revision is 2026-07-28, which follows 2025-11-25. For a person who operates it, four changes matter:
+MCP is a protocol, a fixed set of rules for the messages two programs exchange. Its messages use JSON-RPC, a standard format for asking another program to run a named function and send back the result. They pass between a host (the AI application), a client inside it, and servers. Servers offer tools, resources and prompts. The current revision is 2026-07-28, which follows 2025-11-25. For a person who operates it, four changes matter:
 
 - **No handshake and no session.** The `initialize` step is gone, and every request carries its protocol version and capabilities. Servers must answer `server/discover` to say what they support.
-- **Caching hints.** Results such as `tools/list` carry a `ttlMs` and a `cacheScope`, and servers should return tools in a fixed order, which helps the prompt cache.
+- **Caching hints.** Results such as `tools/list` carry a `ttlMs` and a `cacheScope`, and servers should return tools in a fixed order, which helps the prompt cache: the model provider stores the start of a request it has seen before, so an identical start costs less and arrives faster next time.
 - **Extensions.** Tasks (long-running work) moved out of the core into an optional extension, agreed between client and server.
 - **Trust.** Clients must treat tool annotations as untrusted unless the server is trusted, and there should always be a human in the loop who can deny a tool call.
 
@@ -94,7 +94,7 @@ Which revision `mcp-grafana` speaks is something you read from the server, not a
 
 ### Restrict the agent to an allowlist of reads
 
-Claude Code checks permission rules in the order deny, then ask, then allow, and the first match decides. To let the agent run the read helper and nothing else, you add one rule, `Bash(ctx *)`. The space before the star is part of the rule: `Bash(ctx *)` does not match `ctx-edit`, but `Bash(ctx*)` would. The docs also warn that Bash rules which constrain arguments are fragile. So the rule is one layer, the hook that refuses anything but the four read commands is the second, and the read-only identities are the real boundary. `ctx-edit`, the write command, is for people.
+Claude Code checks permission rules in the order deny, then ask, then allow, and the first match decides. To let the agent run the read helper and nothing else, you add one rule, `Bash(ctx *)`. The space before the star is part of the rule: `Bash(ctx *)` does not match `ctx-edit`, but `Bash(ctx*)` would. The docs also warn that Bash rules which constrain arguments are fragile. So the rule is one layer, the hook (a small script Claude Code runs before every tool call, built in module 2) that refuses anything but the four read commands (`ctx calls`, `ctx depends`, `ctx owner` and `ctx changes`) is the second, and the read-only identities are the real boundary. `ctx-edit`, the write command, is for people.
 
 ### UTCP and the browser
 
