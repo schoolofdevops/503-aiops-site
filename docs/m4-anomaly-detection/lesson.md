@@ -52,7 +52,7 @@ Think of the pager as a smoke alarm. **Precision** asks: of the times it rang, h
 
 The lab scores in **episodes**, because that is what on-call feels. Flagged points that are close together form one alert episode. A **labelled** history is one where someone has marked, in advance, exactly when each real fault happened; those marks are the labels. An episode is true when it overlaps a labelled fault, and false when it does not. A fault is found when any true episode overlaps it. Precision is true episodes divided by all episodes. Recall is faults found divided by faults.
 
-The history is synthetic: 14 days of four series (a **time series** is one metric's values in time order, one number per minute here; this page also says metric or signal for the same thing), generated from a fixed seed so every learner gets the same numbers. It holds a Monday peak, one fault, a leak, a harmless deploy, and one joint anomaly. You will measure both detectors on it. The seasonal baseline fixes both of Priya's complaints. It also fails in two ways: it flags the harmless deploy, and it misses the joint anomaly. The first is the planned failure of this module.
+The history is synthetic: 14 days of four series (a **time series** is one metric's values in time order, one number every 15 minutes here; this page also says metric or signal for the same thing), generated from a fixed seed so every learner gets the same numbers. It holds a Monday peak, one fault, a leak, a harmless deploy, and one joint anomaly. You will measure both detectors on it. The seasonal baseline fixes both of Priya's complaints. It also fails in two ways: it flags the harmless deploy, and it misses the joint anomaly. The first is the planned failure of this module.
 
 ### Why benchmarks mislead
 
@@ -80,7 +80,7 @@ Think of a shopkeeper who rearranges the shelves on Tuesday. Footfall in the ais
 
 Your platform has the same event: a deploy. The seasonal baseline flags currency latency for six hours after a harmless release. You could tell the detector to stay silent after any deploy. Do not. A **bad deploy** is also a recent change, and it is the most common cause of a real fault. A rule that hides findings after a change hides exactly the incident you care about.
 
-Instead you join the change ledger to the finding. When a change for the same service was recorded just before the window, the finding carries a `recent_change` field with the change id, the summary and the minutes before. That is one edit in `detect/detect.json`: `"join_change_ledger": true`. The finding is still raised. The agent, which has the ledger and can look at the signal, weighs it: a scale-out that doubles total memory while each pod stays the same is expected, and a rollout followed by a climb on one pod is not. A change is evidence to weigh, not proof of cause and not a reason to stay silent.
+Instead you join the change ledger to the finding. When a change for the same service was recorded just before the window, the finding carries a `recent_change` field with the change id, the summary and the minutes before. That is one edit in `detect/detect.json`: `"join_change_ledger": true`. The finding is still raised. The agent, which has the ledger and can look at the signal, weighs it: a scale-out that adds one pod's memory to the total while the original pod stays flat is expected, and a rollout followed by a climb on one pod is not. A change is evidence to weigh, not proof of cause and not a reason to stay silent.
 
 ## The finding — a fixed format that starts an agent run
 
@@ -99,7 +99,7 @@ The agent needs the data of the window, and there are four ways to hand it over.
 - **A detector result:** the episodes. Small, and only as right as the detector.
 - **SQL over the export:** give the agent a table and let it query. **SQL** is the standard language for asking questions of a table. The agent reads only what it asks for, and every query is logged. The cost is more turns.
 
-Input is counted in **tokens**, the pieces of text, whole words or parts of words, that a model reads and is billed for. You measure tokens, cost and time for each way in the lab, and you will see that the cheapest way is not always the one that gets the answer right.
+Input is counted in **tokens**, the pieces of text, whole words or parts of words, that a model reads and is billed for. You measure tokens, cost and time for each way in the lab, and check each answer against the data. The cheapest way to hand over the data is not always the cheapest run: SQL sends the fewest characters and still reads more input tokens than a short summary, because every tool call re-reads the conversation.
 
 ## Sources
 

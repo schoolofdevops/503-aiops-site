@@ -1,9 +1,5 @@
 # Deep Dive: Anomaly Detection with Statistics and Machine Learning
 
-{/* DRAFT: not validated live */}
-
-# Deep Dive — Anomaly Detection with Statistics and Machine Learning
-
 The lab showed one baseline, one prepared forest and one finding. Part 2 goes under them. It reads what the 2026 research says about time-series foundation models, runs the two one-line baselines that research compares against on this module's data, shows why a decomposition fitted to both weeks gives the wrong answer, and shows how much one setting of the forest moves its result. You use this layer when a vendor or a colleague proposes a new model for anomaly detection, and you have to decide in a meeting whether it is worth a trial.
 
 :::info[Where this picks up]
@@ -53,10 +49,13 @@ uv run --no-project --with numpy --with "pandas<3" --with pyarrow python detect/
 [ Expected output ]
 
 ```text
-<expected output — folded in during live lab validation>
+one-line baselines, second week, flag at 6.0 robust standard deviations of the score, at least 2 points in a row
+baseline                   episodes  true   false  precision  recall  events missed
+moving-window variance     14        2      12     0.143      0.667   orderLatencyDecoupling
+squared difference         8         1      7      0.125      0.333   orderLatencyDecoupling, paymentSlowdown
 ```
 
-Read the precision column against the seasonal baseline from `make score-seasonal`. A one-liner flags a point because it changed, and the seasonal baseline flags a point because it differs from the same time last week. A busy Monday morning changes fast and is normal, so what you should look at is whether each one-liner raises false episodes, and which labelled events it finds. A one-liner is a fair opponent: when it ties or beats a new model, the new model has shown nothing yet.
+Read the precision column against the seasonal baseline from `make score-seasonal` (precision 0.667, recall 0.667). A one-liner flags a point because it changed, and the seasonal baseline flags a point because it differs from the same time last week. The moving-window variance finds the same recall, 0.667 (`paymentSlowdown` and `emailMemoryLeak`, and it misses `orderLatencyDecoupling`), but it raises 14 episodes against the baseline's 3, and 12 of them are false: its precision is 0.143. The squared difference raises 8 episodes, 7 of them false, and finds only one fault. Neither beats the seasonal baseline on this history, and neither is useless: a one-liner costs nothing to run and is a fair opponent. When it ties or beats a new model, the new model has shown nothing yet. Your numbers match these, because the history is seeded.
 
 ## 3 — Why the baseline week is not scored
 
@@ -69,10 +68,16 @@ uv run --no-project --with numpy --with "pandas<3" --with pyarrow --with statsmo
 [ Expected output ]
 
 ```text
-<expected output — folded in during live lab validation>
+MSTL, periods 96 and 672, robust, fitted on all 14 days of checkout_p95_ms
+place                                        largest |z| of what is left over
+Monday 30 Nov 09:00-11:00 (week 1)           31.4
+Monday 07 Dec 09:00-11:00 (week 2)           29.7
+paymentSlowdown, Wed 09 Dec (week 2)         74.4
+the same hours one week earlier (week 1)     1.4
+compare: the week-1 baseline used by detect.py scores the second week only; this fit scores both weeks.
 ```
 
-Compare the two Monday rows with the `paymentSlowdown` row. With only two weekly cycles, each slot of the week has two values, and a smoother has very little to work with. Look at whether the residual scores at the two Mondays are as small as they should be for a normal peak, and whether the hours of the fault look different one week earlier. Whatever you see, the working rule holds: fit the baseline on the past, score the future, and keep the baseline week out of the score. A fit that has seen the fault can only treat it as part of the pattern.
+Compare the two Monday rows with the `paymentSlowdown` row. Both Monday mornings, which are normal, leave a residual near 30 (31.4 and 29.7), and the fault leaves 74.4, while the same hours one week before the fault leave 1.4. So the fit separates a fault from a quiet hour, but it cannot separate a normal Monday from a fault: with only two weekly cycles, each slot of the week has two values, and a smoother has very little to work with, so the Monday peak is left over instead of being absorbed into the pattern. A flag at 4 would page on both Mondays. The seasonal baseline of the lab does not have this problem, because it compares the second Monday with the first. The working rule holds: fit the baseline on the past, score the future, and keep the baseline week out of the score.
 
 ## 4 — The setting that moves the forest
 
@@ -85,7 +90,12 @@ uv run --no-project --with numpy --with "pandas<3" --with pyarrow --with statsmo
 [ Expected output ]
 
 ```text
-<expected output — folded in during live lab validation>
+scored on the second week, whole system (any series flagged); forest: 200 trees, contamination 0.02, random_state 0, scikit-learn 1.10.0
+detector                                   episodes  true   false  precision  recall  events missed
+seasonal baseline                          3         2      1      0.667      0.667   orderLatencyDecoupling
+isolation forest on raw values             2         1      1      0.5        0.333   emailMemoryLeak, orderLatencyDecoupling
+isolation forest on all four misses        2         2      0      1.0        0.667   orderLatencyDecoupling
+isolation forest on two related misses     2         1      1      0.5        0.333   emailMemoryLeak, orderLatencyDecoupling
 ```
 
 ```bash
@@ -95,10 +105,15 @@ uv run --no-project --with numpy --with "pandas<3" --with pyarrow --with statsmo
 [ Expected output ]
 
 ```text
-<expected output — folded in during live lab validation>
+scored on the second week, whole system (any series flagged); forest: 200 trees, contamination 0.10, random_state 0, scikit-learn 1.10.0
+detector                                   episodes  true   false  precision  recall  events missed
+seasonal baseline                          3         2      1      0.667      0.667   orderLatencyDecoupling
+isolation forest on raw values             10        4      6      0.4        0.667   orderLatencyDecoupling
+isolation forest on all four misses        13        10     3      0.769      0.667   orderLatencyDecoupling
+isolation forest on two related misses     14        11     3      0.786      1.0     none
 ```
 
-Read the episodes, the false and the recall of the last row in each table. A low guess makes the forest quiet and lets real faults through. A high guess finds more and floods the pager. Nothing in the data tells you the right value, and a model with a free setting that decides its precision and recall needs a labelled backtest before anyone trusts it, which is the lab's rule again.
+Read the episodes, the false column and the recall of each forest row, and compare with the prepared table at 0.05 from the lab. At 0.02 the forest on two related misses finds nothing the seasonal baseline missed and loses the leak too (recall 0.333), while the forest on all four misses becomes the best row of the table (precision 1.0, recall 0.667). At 0.10 the forest on raw values raises 10 episodes, 6 of them false (precision 0.4), and the forest on two related misses finds every fault (recall 1.0) with 14 episodes, 3 of them false. The data and the forest are the same; which row looks best changes with the guess. Nothing in the data tells you the right value, and a model with a free setting that decides its precision and recall needs a labelled backtest before anyone trusts it, which is the lab's rule again.
 
 ## 5 — A checklist for a model that wants the data path
 
