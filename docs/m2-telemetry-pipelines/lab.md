@@ -414,7 +414,7 @@ For the trace, use the Tempo data source with the TraceQL query `{status=error &
 
 ## Optional: On 16 GB, switch on the removed services
 
-About 10 minutes. Not validated on an 8 GB machine: the extra services need about 1.5 GiB more than the slim profile, so the container VM must have at least 6 GiB. Skip this section on a 4 GiB VM.
+About 10 minutes. Not validated in this course build: it adds services to the slim profile, so run it only on a 16 GB machine with spare memory in the container VM. Skip this section on a 4 GiB VM.
 
 ```
 helm upgrade --install shop shop/charts/opentelemetry-demo-0.43.1.tgz -n shop -f shop/values-slim.yaml -f shop/values-16gb.yaml --wait --timeout 15m

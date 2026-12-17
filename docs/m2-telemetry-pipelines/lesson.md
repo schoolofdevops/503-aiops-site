@@ -41,7 +41,7 @@ flowchart LR
   L --> G[Grafana, your queries, the agent]
 ```
 
-Why put a Collector in the middle at all? Because it is the one place where you can fix things for every service at once. Add the Kubernetes pod name to every signal. Remove a card number before it is stored. Drop an attribute (a key-value pair attached to a signal, such as `service=cart`) that is costing you money. Without it, each of those is a code change in fourteen services.
+Why put a Collector in the middle at all? Because it is the one place where you can fix things for every service at once. Add the Kubernetes pod name to every signal. Remove a card number before it is stored. Drop an attribute (a key-value pair attached to a signal, such as `service=cart`) that is costing you money. Without it, each of those is a code change in every service.
 
 The lab uses **grafana/otel-lgtm**, one pod that bundles Loki (logs), Grafana, Tempo (traces) and Prometheus (metrics), so you can run a full backend on a laptop. In production these run as separate, scaled services. The idea does not change.
 
@@ -83,9 +83,9 @@ Now the part that matters for governance. **Everything a tool returns goes to a 
 
 1. **At the source.** The Collector's redaction processor removes known patterns before storage. A value that was never stored cannot be read by anyone.
 2. **At the agent.** A hook, a small program that Claude Code runs after every tool call, filters the result again before the model sees it. This catches what the Collector missed.
-3. **In the record.** Another hook writes every tool call to `runs/<run-id>/tool-calls.jsonl`, after redaction, so you can prove later what the model saw.
+3. **In the record.** The same hook script then writes every tool call to `runs/<run-id>/tool-calls.jsonl`, after redaction, so you can prove later what the model saw.
 
-Underneath all three is a read-only identity. The agent's Kubernetes access is a ServiceAccount that can list and get, and nothing else. Its Grafana token has the Viewer role. Kubernetes access rules are the real boundary. The hooks and the instruction file are additional layers, not substitutes. You attack this filter in module 11.
+Underneath all three is a read-only identity. The agent's Kubernetes access is a ServiceAccount that can only read (get, list and watch) and never change or delete anything. Its Grafana token has the Viewer role. Kubernetes access rules are the real boundary. The hooks and the instruction file are additional layers, not substitutes. You attack this filter in module 11.
 
 ## 60-second recap
 

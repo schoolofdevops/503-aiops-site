@@ -187,7 +187,7 @@ duckdb -c "SELECT count(*) AS lines, sum(length(line)) AS bytes, round(sum(lengt
 └───────┴────────┴─────────────────────────┘
 ```
 
-The result is an estimate for 14 shop services under a small, steady load, not a forecast. Multiply by your own price per gigabyte ingested and by the days of retention. The point is the method: measure a bounded window, scale it, then ask which service produced most of the bytes.
+The result is an estimate for the 14 shop pods under a small, steady load, not a forecast. Multiply by your own price per gigabyte ingested and by the days of retention. The point is the method: measure a bounded window, scale it, then ask which service produced most of the bytes.
 
 ```bash
 duckdb -c "SELECT service, count(*) AS lines, sum(length(line)) AS bytes FROM 'data/exports/cost-window/logs.parquet' GROUP BY service ORDER BY bytes DESC LIMIT 5"
