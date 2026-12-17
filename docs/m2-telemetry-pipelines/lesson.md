@@ -2,6 +2,8 @@
 
 **Milestone:** The checkout path is visible in all four signals, and a redacted window is exported.
 
+<Slides src="decks/m2-telemetry-pipelines.html" title="M2 — Telemetry Pipelines for Logs, Metrics, Traces and Events" />
+
 This module needs the running shop from module 1: the cluster `aiops`, the 14 shop pods and every feature flag off. A feature flag is a built-in switch in the shop; module 1 used one to turn on a fault. If you skipped module 1, run `make catch-up-m2` from the `labs/aiops-lab` folder. It starts the shop and clears the flags, and that is the starting state for this module.
 
 ## The job — see the whole checkout path in one place
