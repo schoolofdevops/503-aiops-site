@@ -16,7 +16,7 @@
 ## M2 · Telemetry Pipelines: Telemetry Pipelines for Logs, Metrics, Traces and Events
 
 - [Lesson: Telemetry Pipelines for Logs, Metrics, Traces and Events](https://schoolofdevops.github.io/503-aiops-site/docs/m2-telemetry-pipelines/lesson.md)
-- [Lab: Telemetry Pipelines for Logs, Metrics, Traces and Events](https://schoolofdevops.github.io/503-aiops-site/docs/m2-telemetry-pipelines/lab.md)
+- [Build a telemetry pipeline with the OpenTelemetry Collector](https://schoolofdevops.github.io/503-aiops-site/docs/m2-telemetry-pipelines/lab.md)
 - [Deep Dive: Telemetry at Enterprise Scale](https://schoolofdevops.github.io/503-aiops-site/docs/m2-telemetry-pipelines/deep-dive.md)
 ## M3 · Topology, Changes and Tool Choice: Service Topology, Change Data and Agent Tool Choice
 

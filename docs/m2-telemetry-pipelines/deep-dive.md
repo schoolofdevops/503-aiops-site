@@ -7,7 +7,7 @@ The lab showed one cardinality fix, one export and one redaction filter. Part 2 
 This page needs the shop, the telemetry stack from `make telemetry` and the Grafana port-forward. It does not need your lab results. Every command below is safe to run again.
 
 ```bash
-cd labs/aiops-lab && make telemetry && make grafana
+cd 503-aiops-labs/labs/aiops-lab && make telemetry && make grafana
 ```
 
 If you have no export yet, run `make export-window` once in section 6 before the cost query. Sections 1 and 2 read the live database, so they show whatever your shop produced in the last few minutes. Run `make orders` first if it has been quiet.
@@ -22,24 +22,24 @@ In the lab you counted series for one metric. At work the first question is diff
 bin/tq tsdb
 ```
 
-**Expected output**
+[ Expected output ]
 
 ```text
 metrics with the most series:
-  825	traces_spanmetrics_latency_bucket
+  900	traces_spanmetrics_latency_bucket
+  270	demo_cart_get_cart_latency_seconds_bucket
   240	http_client_request_duration_seconds_bucket
-  195	http_server_request_duration_seconds_bucket
-  144	traces_service_graph_request_client_seconds_bucket
-  144	traces_service_graph_request_server_seconds_bucket
+  210	http_server_request_duration_seconds_bucket
+  153	traces_service_graph_request_client_seconds_bucket
 labels with the most values:
-  206	__name__
+  205	__name__
   67	le
-  47	span_name
-  22	error_type
-  13	v8js_heap_space_name
+  49	span_name
+  16	demo_cart_trace_id
+  15	error_type
 ```
 
-The first list is the metrics with the most series. The second is the labels with the most distinct values. The surprise is the top metric: it is not one of the shop's own metrics but `traces_spanmetrics_latency_bucket`, which Tempo derives from every span, one series per service, operation, status and histogram bucket. Telemetry you did not write can be the biggest line on the bill. If you run this right after the lab, `demo_cart_get_cart_latency_seconds_bucket` and the label `demo_cart_trace_id` may also sit near the top. Those are the series from the overflow flag, still held in Prometheus' recent data even though the Collector now drops the attribute. They stop growing at once and age out with retention, which is the point: a fix in the pipeline stops new damage, it does not erase what was already stored. A label with thousands of values, such as a user id, would rise to the top of the second list, and it is a candidate for dropping or for being turned into a log field.
+The first list is the metrics with the most series. The second is the labels with the most distinct values. Run right after the lab, as it was here, the list still shows `demo_cart_get_cart_latency_seconds_bucket` and the label `demo_cart_trace_id`: the series from the overflow flag are still in Prometheus' recent data even though the Collector now drops the attribute. A fix in the pipeline stops new damage; it does not erase what was stored, and the series age out with retention. Without that leftover, the top metric is `traces_spanmetrics_latency_bucket`, which Tempo derives from every span, one series per service, operation, status and histogram bucket: telemetry you did not write can be the biggest line on the bill. Your counts differ. A label with thousands of values, such as a user id, would rise to the top of the second list, and it is a candidate for dropping or for being turned into a log field.
 
 This matters when a monitoring bill jumps: the top of this list names the metric, and the label list names the attribute, without anyone reading dashboards.
 
@@ -61,13 +61,12 @@ flowchart LR
 bin/tq promql 'count({otel_metric_overflow="true"})'
 ```
 
-**Expected output**
+[ Expected output ]
 
 ```text
-(no output: the count is empty when no series carries the overflow label)
 ```
 
-On lab traffic the command prints nothing, because the cart stays far below the limit. The default limit in the OpenTelemetry specification is 2,000 attribute sets per metric, and a lab run of a few dozen orders adds only a few dozen trace ids. A non-zero count tells you the application already hit its own limit, so the numbers behind that metric are blurred even if your database looks fine. The SDK limit protects the application's memory. It does not protect your bill, which is why you still drop the attribute at the Collector.
+The capture block is empty on purpose: on lab traffic the command prints nothing at all, because the cart stays far below the limit. The default limit in the OpenTelemetry specification is 2,000 attribute sets per metric, and a lab run of a few dozen orders adds only a few dozen trace ids. A non-zero count tells you the application already hit its own limit, so the numbers behind that metric are blurred even if your database looks fine. The SDK limit protects the application's memory. It does not protect your bill, which is why you still drop the attribute at the Collector.
 
 This matters when someone asks why a latency panel shows a flat line and a label named `overflow`: the answer is in the SDK, and the fix is in the attribute.
 
@@ -79,7 +78,7 @@ You edited one processor in the lab. The Collector has many more. The image you 
 kubectl exec -n observability deploy/otel-collector -- /otelcol-k8s components | grep -E "^ +- name: (tail_sampling|redaction|filter|transform|kafka|k8s_attributes)"
 ```
 
-**Expected output**
+[ Expected output ]
 
 ```text
     - name: filter
@@ -89,7 +88,7 @@ kubectl exec -n observability deploy/otel-collector -- /otelcol-k8s components |
     - name: transform
 ```
 
-Read it as a menu. `filter` and `transform` drop or rewrite telemetry by rule. `tail_sampling` keeps whole traces by outcome. And there is no `kafka` line at all: the Kubernetes build you run has no Kafka exporter or receiver, which matters for section 5. A component missing from the list means you need a different build of the Collector, such as the contrib image or one you assemble yourself, and that is a decision for your platform team, not a config edit.
+`kubectl exec` can add a harmless line starting `Unknown stream id 1, discarding message`; it is left out above. Read the list as a menu. `filter` and `transform` drop or rewrite telemetry by rule. `tail_sampling` keeps whole traces by outcome. And there is no `kafka` line at all: the Kubernetes build you run has no Kafka exporter or receiver, which matters for section 5. A component missing from the list means you need a different build of the Collector, such as the contrib image or one you assemble yourself, and that is a decision for your platform team, not a config edit.
 
 This matters when a design review says "we will just sample in the Collector": run this command first, and you know whether the build in front of you can.
 
@@ -103,7 +102,7 @@ Tail sampling in the Collector, placed before Tempo, does exactly that to your r
 kubectl exec -n observability deploy/lgtm -- grep -n -A6 "metrics_generator:" /otel-lgtm/tempo-config.yaml
 ```
 
-**Expected output**
+[ Expected output ]
 
 ```text
 36:metrics_generator:
@@ -140,7 +139,7 @@ The lab cluster does not run Kafka, and section 3 showed that its Collector buil
 sed -n '1,18p' telemetry/kafka-buffered.example.yaml
 ```
 
-**Expected output**
+[ Expected output ]
 
 ```text
 # Two Collector tiers with Kafka between them. A design to read: the lab cluster does not run Kafka.
@@ -173,17 +172,29 @@ Cost models need three volumes: series stored, log bytes ingested and spans stor
 
 ```bash
 make export-window MINUTES=15 NAME=cost-window
+```
+
+[ Expected output ]
+
+```text
+window 18:02:13Z to 18:17:13Z
+wrote data/exports/cost-window: 78 metric rows, 342 log rows
+```
+
+Now count the lines and bytes of that window and scale them to a day.
+
+```bash
 duckdb -c "SELECT count(*) AS lines, sum(length(line)) AS bytes, round(sum(length(line)) / 15.0 * 60 * 24 / 1e6, 1) AS mb_per_day_at_this_rate FROM 'data/exports/cost-window/logs.parquet'"
 ```
 
-**Expected output**
+[ Expected output ]
 
 ```text
 ┌───────┬────────┬─────────────────────────┐
 │ lines │ bytes  │ mb_per_day_at_this_rate │
 │ int64 │ int128 │         double          │
 ├───────┼────────┼─────────────────────────┤
-│   436 │  48777 │                     4.7 │
+│   342 │  37664 │                     3.6 │
 └───────┴────────┴─────────────────────────┘
 ```
 
@@ -193,22 +204,22 @@ The result is an estimate for the 14 shop pods under a small, steady load, not a
 duckdb -c "SELECT service, count(*) AS lines, sum(length(line)) AS bytes FROM 'data/exports/cost-window/logs.parquet' GROUP BY service ORDER BY bytes DESC LIMIT 5"
 ```
 
-**Expected output**
+[ Expected output ]
 
 ```text
 ┌─────────────────┬───────┬────────┐
 │     service     │ lines │ bytes  │
 │     varchar     │ int64 │ int128 │
 ├─────────────────┼───────┼────────┤
-│ unknown_service │    21 │  25317 │
-│ frontend-proxy  │    28 │   7241 │
-│ cart            │    85 │   4354 │
-│ checkout        │    56 │   3656 │
-│ product-catalog │    34 │   2639 │
+│ unknown_service │    16 │  19192 │
+│ frontend-proxy  │    24 │   6188 │
+│ checkout        │    48 │   3132 │
+│ cart            │    48 │   2472 │
+│ product-catalog │    26 │   1972 │
 └─────────────────┴───────┴────────┘
 ```
 
-Look at the first row: 21 lines from `unknown_service` carry more than half of all bytes. Those are the Kubernetes events, which arrive as large JSON records with no service name. The biggest source of log volume is the platform, not the application, and it has no owner until you give it one with a processor.
+Look at the first row: 16 lines from `unknown_service` carry more than half of all bytes. Those are the Kubernetes events, which arrive as large JSON records with no service name. The biggest source of log volume is the platform, not the application, and it has no owner until you give it one with a processor.
 
 This matters when finance asks what the new service will add to the telemetry bill: you export a window from a comparable service, scale it and answer with a range.
 
@@ -220,6 +231,14 @@ Remove only what this page created, and leave the telemetry stack running for mo
 bin/fault clear
 rm -rf data/exports/cost-window
 ```
+
+[ Expected output ]
+
+```text
+2026-12-17T18:17:15Z fault clear  applied
+```
+
+The `rm` prints nothing. If `data/exports/latest` pointed at `cost-window`, run `make export-window MINUTES=20` once so that it points at a real folder again.
 
 :::tip[Where you will use this]
 
