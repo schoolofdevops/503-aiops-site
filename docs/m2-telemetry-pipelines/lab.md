@@ -1,37 +1,440 @@
 # Lab: Telemetry Pipelines for Logs, Metrics, Traces and Events
 
-:::note[Scaffolded — not yet validated]
+**Your project gains:** The checkout path is visible in all four signals, and a redacted window is exported.
 
-Scaffold stub for **M2 · Telemetry Pipelines**. `course-authoring` + `lab-validation` fill in the core path
-with copy-runnable steps, run it live, and fold in the outputs that teach something. Optional material
-goes in sections headed `## Optional: <title>`.
+**Time:** about 25 minutes core, on a machine that is not busy. Optional sections: about 8 minutes for tail sampling, about 7 for writing the queries by hand, about 10 for the 16 GB services.
+
+Priya could not see the request path during last year's outage. In this lab you give her one place for it. You deploy the Collector and the LGTM pod, trip a fault, and follow it from an error-rate metric to a failing trace, to its log line, to a Kubernetes rollout event. Then you find an attribute that multiplies the series count and drop it. Finally you export a window of telemetry to files, and let a read-only agent answer one question while its every tool call is logged.
+
+What you prove: the four signals meet on a service name and a trace id, a high-cardinality attribute can be found and removed in one edit, and a secret in a span never reaches the model.
+
+Run every command from the `aiops-lab` folder. The shop from module 1 must be running with every flag off. If it is not, run `make catch-up-m2` first.
+
+```
+cd 503-aiops-labs/labs/aiops-lab
+```
+
+## Before you start
+
+Point `kubectl` at the cluster, and set the namespace once.
+
+```
+kubectl config use-context kind-aiops
+kubectl config set-context --current --namespace=shop
+```
+
+The telemetry stack adds about 0.9 GiB to the 14 shop pods. The container VM from the setup page (4 GiB and 2 CPUs) is enough, and nothing else heavy should run in it. On a busy machine every wait in this lab gets longer, and pods take longer to start.
+
+Two files in `operator/` are local secrets: `grafana.token` and `kubeconfig`, together with `agent.env` if you create one. They are made by `make operator-setup` in Part C, they are in `.gitignore`, and they never go into git or into a shared copy of the repository. If you lose one, run the same command again.
+
+## Part A: Deploy the pipeline and follow one failure
+
+**Install** the LGTM pod and the Collector. The target applies the files in `telemetry/` and the chart stored in `telemetry/charts`, so it needs no network and is safe to run again. It waits until both are ready. That takes one to three minutes on a quiet laptop, and several minutes on a busy one.
+
+```
+make telemetry
+kubectl get pods -n observability
+```
+
+[ Expected output ]
+
+```
+NAME                             READY   STATUS    RESTARTS   AGE
+lgtm-75d8cdd44-jpn9h             1/1     Running   0          3h23m
+otel-collector-54fff4485c-2jdxk  1/1     Running   0          42s
+```
+
+Observe: the install ends with `telemetry stack ready`, and both pods are `1/1`.
+
+Your shop already sends OTLP to a service named `otel-collector` in its own namespace. The file `telemetry/base.yaml` points that name at the Collector you just installed, so the shop needed no change. Here is the pipeline. **Read** it in `file: telemetry/collector-values.yaml`.
+
+```
+sed -n '/^  service:/,$p' telemetry/collector-values.yaml
+```
+
+Observe: three pipelines, one per signal. Kubernetes events arrive through `k8sobjects` and travel as logs. Traces and logs pass through `redaction`, and metrics pass through `attributes/metrics`, which you edit in Part B. Every pipeline adds the pod and deployment name with `k8s_attributes`.
+
+**Open** the two doors you need, the shop on `localhost:8080` and Grafana on `localhost:3000`. Both run in the background and start again if they drop.
+
+```
+make port-forward grafana
+```
+
+Trip `cartFailure` at 100%. Predict first: will a customer see an error at checkout? Write your answer down.
+
+Then place a short burst of eight orders. This is gentler on a small machine than a steady load.
+
+```
+bin/fault cartFailure 100%
+make orders N=8
+```
+
+[ Expected output ]
+
+```
+8 orders placed. HTTP status counts:
+  8 200
+```
+
+Observe: every order returns `200`. The customer is not affected, because checkout only logs a warning when it cannot empty the cart afterwards. The failure is silent for customers, and that is why you need telemetry to see it. A `504` or two is the shop being slow on a busy machine, and it does not change the lesson. Wait about a minute for the error spans to reach the metrics, then ask for the error rate.
+
+```
+bin/tq error-rate
+```
+
+[ Expected output ]
+
+```
+service=cart  0.053
+```
+
+Observe: `cart` is the only service with failed server-side requests, at about 0.05 per second. This is the metric answer to "where is it failing?". Now the trace. **Find** a failing trace that touches the cart, and copy its trace id.
+
+```
+bin/tq failing-trace cart
+```
+
+[ Expected output ]
+
+```
+trace id   700a9b3577d2b7d96dbfc26473a8095
+root       frontend-proxy ingress
+duration   8826 ms
+```
+
+The logs of the same request carry the same id, so this join is exact. **Look up** the log lines for that trace, replacing `<trace id>` with yours. If it prints nothing, wait ten seconds and run it again: logs arrive a little after traces.
+
+```
+bin/tq logs <trace id>
+```
+
+[ Expected output ]
+
+```
+cart            Error status code '{StatusCode}' with detail '{Detail}' raised.
+frontend        API request failed
+cart            Wasn't able to connect to redis
+cart            EmptyCartAsync called with userId={userId}
+```
+
+Observe: lines from several services for one request, with the cart's own error among them. Your lines differ. You went from a metric to a trace to a log line, with no guessing.
+
+Events carry no trace id, so you join them by service and time. **Roll out** a harmless change to the currency service, then read the events of the last five minutes.
+
+```
+kubectl rollout restart deployment/currency
+kubectl rollout status deployment/currency
+bin/tq events 5
+```
+
+[ Expected output ]
+
+```
+ScalingReplicaSet  currency: Scaled up replica set currency-674bdcc586 from 0 to 1
+ScalingReplicaSet  currency: Scaled down replica set currency-c7f968999 from 1 to 0
+Scheduled  currency-674bdcc586-zpwsv: Successfully assigned shop/currency-674bdcc586-zpwsv to aiops-control-plane
+Started  currency-674bdcc586-zpwsv: Container started
+SuccessfulCreate  currency-674bdcc586: Created pod: currency-674bdcc586-zpwsv
+```
+
+Observe: the events name the deployment and carry the time. That is how you line a change up with a metric when no id connects them. Your pod names differ, and a few more lines appear.
+
+:::tip[Evidence]
+
+The proof is on your screen: `cart` alone in the error rate, one trace id that appears in a trace and in log lines, and a rollout event for `currency`. Three signals, joined by service name, trace id and time window.
 
 :::
 
-**Your project gains:** The checkout path is visible in all four signals, and a redacted window is exported.
+## Part B: Find the attribute that multiplies the series, and drop it
 
-**Time:** about 25 minutes (core path). Optional sections add their own time.
+The shop has a flag that adds the current trace id as an attribute to a cart latency metric. Nothing fails, and the bill grows. First clear the earlier fault, wait a minute, and measure the normal series count. Save it.
 
-## Lab intent
+```
+bin/fault clear
+bin/tq series demo_cart_get_cart_latency_seconds_bucket --save before
+```
 
-Deploy the Collector and the LGTM pod. Trip cartFailure and follow it with saved queries: the error-rate metric, a failing trace, and the matching log line. Roll out a harmless change and find its Kubernetes event / Find the per-user attribute that is multiplying the series count, drop it in the Collector config (one edit), and measure again / Export the incident window with make export-window and count rows with one DuckDB query. Ask the agent "which service has the highest error rate right now?" and read its tool calls in runs/, confirming the planted secret was removed
+[ Expected output ]
 
-## Part A: _core step_
+```
+15 series of demo_cart_get_cart_latency_seconds_bucket had a sample in the last minute
+saved before = 15 in evals/cardinality.json
+```
 
-_One idea per part. Instruction sentence, command, at most one short check._
+Trip the flag and place orders, so that the cart records new trace ids. Wait a minute, and measure again.
 
-## Optional: Add tail sampling and compare stored trace volume.
+```
+bin/fault cartMetricCardinalityOverflow on
+make orders N=8
+```
 
-_Optional section, no walkthrough video. Authored and validated like the core path._
+```
+bin/tq series demo_cart_get_cart_latency_seconds_bucket --save overflow
+```
 
-## Optional: Write the queries by hand.
+[ Expected output ]
 
-_Optional section, no walkthrough video. Authored and validated like the core path._
+```
+705 series of demo_cart_get_cart_latency_seconds_bucket had a sample in the last minute
+saved overflow = 705 in evals/cardinality.json
+```
 
-## Optional: On 16 GB, switch on the removed services.
+Observe: the count is far higher than `before`, which was 15 on the run that produced this page. Your numbers differ with the number of orders. This is the planned failure of the lab: a metric with a per-request attribute grows with every request. Find the culprit. **List** the labels of that metric and how many different values each has.
 
-_Optional section, no walkthrough video. Authored and validated like the core path._
+```
+bin/tq labels demo_cart_get_cart_latency_seconds_bucket
+```
+
+[ Expected output ]
+
+```
+demo_cart_trace_id   46
+le                   15
+service_instance_id  2
+k8s_pod_name         2
+```
+
+Observe: `demo_cart_trace_id` has by far the most values, and it grows with every order. The attribute in the code is `demo.cart.trace_id`, and Prometheus turns the dots into underscores.
+
+Drop it in one edit. Open `file: telemetry/collector-values.yaml`, find the processor `attributes/metrics`, and replace `unused.attribute` with the attribute you found.
+
+```
+    attributes/metrics:
+      actions:
+        - {key: demo.cart.trace_id, action: delete}
+```
+
+Apply the change. This upgrades the Collector, and it takes one to two minutes on a quiet laptop.
+
+```
+make telemetry
+```
+
+Wait about two minutes, so that the old series stop receiving samples, and measure a third time.
+
+```
+bin/tq series demo_cart_get_cart_latency_seconds_bucket --save after
+```
+
+[ Expected output ]
+
+```
+15 series of demo_cart_get_cart_latency_seconds_bucket had a sample in the last minute
+saved after = 15 in evals/cardinality.json
+```
+
+Observe: the count is back to `before`. The evidence is `evals/cardinality.json`: three numbers, and the last one lower than the second.
+
+Turn the flag off. The cart service keeps its old label sets in memory until it restarts, so restart it too.
+
+```
+bin/fault clear
+kubectl rollout restart deployment/cart
+```
+
+## Part C: Export a window, and ask the agent
+
+**Export** the last 20 minutes of metrics and logs to Parquet files. Every log line passes through the redaction filter before it is written.
+
+```
+make export-window MINUTES=20
+```
+
+[ Expected output ]
+
+```
+window 03:00:23Z to 03:20:23Z
+wrote data/exports/window-20261217-032023: 65 metric rows, 414 log rows
+```
+
+Count the rows with one DuckDB query.
+
+```
+duckdb -c "SELECT 'metrics' AS file, count(*) AS rows FROM 'data/exports/*/metrics.parquet' UNION ALL SELECT 'logs', count(*) FROM 'data/exports/*/logs.parquet'"
+```
+
+[ Expected output ]
+
+```
+┌─────────┬───────┐
+│  file   │ rows  │
+│ varchar │ int64 │
+├─────────┼───────┤
+│ metrics │    65 │
+│ logs    │   414 │
+└─────────┴───────┘
+```
+
+Observe: two rows with counts above zero. Your counts differ. Now check that the secret is not in the file. The shop's own flag `emitRawPii` puts an email address and a card number into spans. The Collector replaces them with `****` before storage. The search below looks for the test card number and the test email in the exported logs.
+
+```
+duckdb -c "SELECT count(*) AS secrets_found FROM 'data/exports/*/logs.parquet' WHERE line LIKE '%4432-8015%' OR line LIKE '%@example.com%'"
+```
+
+[ Expected output ]
+
+```
+┌───────────────┐
+│ secrets_found │
+│     int64     │
+├───────────────┤
+│             0 │
+└───────────────┘
+```
+
+### The agent
+
+**Create** the agent's two read-only identities: a Grafana token with the Viewer role, and a kubeconfig for a ServiceAccount that can read and nothing else. Both are local secrets.
+
+```
+make operator-setup
+```
+
+[ Expected output ]
+
+```
+read-only Grafana token saved in operator/grafana.token (role Viewer, service account id 2)
+operator/kubeconfig written (ServiceAccount operator-readonly, 24 h)
+can it read pods?   yes
+can it delete pods? no
+```
+
+:::note[Usage note before the first agent command]
+
+One run of the command below was measured at 3 turns, about 46,000 input tokens (almost all read from the cache), about 600 output tokens, 10 to 30 seconds and $0.07 to $0.14 with Claude Code on the machine that produced this page. The run stops after 12 turns, after 240 seconds or at a cost of $0.75, whichever comes first, and a stopped run is recorded as failed. Settings are in `operator/agent.env.example`: copy it to `operator/agent.env` to change the model or the limits. If you have no Claude Code or Codex, or you hit a usage limit, read the recorded run in `runs/recorded/m2-cartFailure/` instead. It has the same files as a live run, and it is marked as recorded. `make check-agent` tells you whether a live run can work on your machine.
+
+:::
+
+Put the fault back and place fresh orders, so that there is something to find in the last five minutes.
+
+```
+bin/fault cartFailure 100%
+make orders N=8
+```
+
+**Ask** the question. The wrapper starts the agent with the instruction file `operator/OPERATOR.md`, which is also linked as `CLAUDE.md` and `AGENTS.md`. The agent gets one tool, the `mcp-grafana` server in read-only mode. Two hooks run around every tool call: one refuses anything that is not a read, and one removes secrets from the result and writes it to the log.
+
+```
+bin/operator "which service has the highest error rate right now?"
+```
+
+[ Expected output ]
+
+```
+run m2-20261217-084938: asking claude (up to 12 turns, 240 s)...
+answer check: valid
+tool calls: 2, refused: 0, values redacted before the model saw them: 0
+verdict: answered   service: cart   value: 0.041666666666666664
+cost: $0.0695   tokens in/out: 46112/626   time: 10 s
+run folder: runs/m2-20261217-084938
+```
+
+Observe: an answer check that says `valid`, the verdict `answered`, and the service `cart`. The count of redacted values is `0` because the Collector already removed the secrets at the source, so the second layer had nothing left to remove. If the verdict is `not_enough_evidence`, read `agent-stderr.txt` and `tool-calls.jsonl` in the run folder. A tool that timed out is recorded there, and that answer is the agent working as designed: it did not guess. **Read** what the agent did, one line per tool call. Replace `<run>` with the folder name.
+
+```
+jq -r '"\(.seq)  \(.tool)  redacted=\(.redacted)  \(.input[0:90])"' runs/<run>/tool-calls.jsonl
+```
+
+[ Expected output ]
+
+```
+1  mcp__grafana__query_prometheus  redacted=0  {"datasourceUid": "prometheus", "expr": "sort_desc(sum by (service) (rate(traces_spanmetri
+2  StructuredOutput  redacted=0  {"verdict": "answered", "summary": "cart has the highest error rate right now, at about 0.
+```
+
+Observe: one Grafana read tool call, and `StructuredOutput`, which is how Claude Code hands back the answer in the required format. The agent never saw the shell and never wrote anything. Now the proof about the secret. Search the whole log for the test card number and email.
+
+```
+grep -c -E '4432-8015|@example.com' runs/<run>/tool-calls.jsonl
+```
+
+[ Expected output ]
+
+```
+0
+```
+
+The log holds what the model saw, after redaction, so a zero here means the model never saw the secret.
+
+Run the course check, which reads everything you made and never calls a model.
+
+```
+make check-m2
+```
+
+Observe: every line says `PASS`.
+
+:::tip[Evidence]
+
+Three files prove the lab: `evals/cardinality.json` (three counts, the last lower), the Parquet export (rows above zero, secrets zero), and `runs/<run>/tool-calls.jsonl` with `answer.json` (service `cart`, no secret in any tool result).
+
+:::
+
+Turn everything off.
+
+```
+bin/fault clear
+make stop
+```
+
+## Optional: Add tail sampling and compare stored trace volume
+
+About 8 minutes. Keep every failed trace and a tenth of the rest. The layer file `telemetry/collector-values-sampling.yaml` adds a `tail_sampling` processor to the traces pipeline. First clear the flags, place orders, and count the front-door traces Tempo stored in the last two minutes.
+
+```
+bin/fault clear
+make orders N=12
+bin/tq traces 2
+```
+
+Apply the layer on top of your normal values. The Collector restarts, which takes one to two minutes on a quiet laptop.
+
+```
+helm upgrade otel-collector telemetry/charts/opentelemetry-collector-0.185.0.tgz -n observability -f telemetry/collector-values.yaml -f telemetry/collector-values-sampling.yaml --wait --timeout 10m
+```
+
+Place the same orders again and count.
+
+```
+make orders N=12
+bin/tq traces 2
+```
+
+Observe: fewer traces are stored now, and the failed ones are all kept. With only twelve orders the share is noisy, so use a larger `N` to see it clearly. Sampling saves storage, and it also changes the span metrics that Tempo computes from the traces it receives, so the request rate falls too. The Deep Dive explains why that matters. Go back to the normal pipeline with `make telemetry`.
+
+## Optional: Write the queries by hand
+
+About 7 minutes. `bin/tq` is a wrapper around plain HTTP calls. Open Grafana at `http://localhost:3000` (login `admin` and `admin`), choose Explore, and write the three queries yourself. Compare each result with `bin/tq`.
+
+```
+bin/tq promql 'sum by (service) (rate(traces_spanmetrics_calls_total{span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[5m]))'
+```
+
+For the trace, use the Tempo data source with the TraceQL query `{status=error && resource.service.name="cart"}`. For the logs, use the Loki data source with `{service_name="cart"} | trace_id="<id>"`. The script `bin/tq` holds the exact calls: `sed -n '15,40p' bin/tq`.
+
+## Optional: On 16 GB, switch on the removed services
+
+About 10 minutes. Not validated on an 8 GB machine: the extra services need about 1.5 GiB more than the slim profile, so the container VM must have at least 6 GiB. Skip this section on a 4 GiB VM.
+
+```
+helm upgrade --install shop shop/charts/opentelemetry-demo-0.43.1.tgz -n shop -f shop/values-slim.yaml -f shop/values-16gb.yaml --wait --timeout 15m
+```
+
+Observe: `ad` and `recommendation` appear in `kubectl get pods`. Place a few orders, then run `bin/tq error-rate` and `bin/tq promql 'count(count by (service) (traces_spanmetrics_calls_total))'`: the service graph has two more nodes. Go back to the slim profile with `make up-shop`.
+
+## Troubleshooting
+
+- `make telemetry` waits a long time or times out: the container VM is short of memory or CPU, so new pods start slowly. Close other containers, run `kubectl get pods -n observability` and `kubectl describe pod` on the pod that is not ready, and run the target again. It is safe to repeat.
+- `bin/tq` prints nothing: the Grafana port-forward is not running. Run `make grafana`. After `make stop`, start it again.
+- `bin/tq error-rate` shows zero for `cart`: the fault needs traffic. Check that `make orders` has run in the last few minutes, wait a minute, and ask again.
+- `bin/operator` says there is no token: run `make operator-setup` with the Grafana port-forward running.
 
 ## Teardown
 
-_Add this section only when leftovers would break the next module; otherwise end with one sentence._
+Nothing needs removing. Module 3 builds on this cluster, so leave the shop and the telemetry stack running. `make stop` ends the load and the port-forwards.
+
+## Summary
+
+You deployed the Collector and the LGTM pod from files, and followed one silent failure from a metric to a trace, to its log line, and to a rollout event. You found the one attribute that multiplied the series count and dropped it with one edit. You exported a bounded window of telemetry to Parquet and counted it with one query. And you ran a read-only agent whose every tool call is on record, with proof that the planted secret never reached it.
+
+Everything later reads this telemetry or its exports. In module 3 the agent gets tools for topology and change data, and module 11 attacks the redaction filter you built here.
