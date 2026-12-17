@@ -50,9 +50,9 @@ A static threshold uses none of this. Prometheus has a `for` clause that keeps a
 
 Think of the pager as a smoke alarm. **Precision** asks: of the times it rang, how many were real fires? **Recall** asks: of the real fires, how many did it ring for? An alarm that rings for toast has poor precision. An alarm that stays silent in a real fire has poor recall.
 
-The lab scores in **episodes**, because that is what on-call feels. Flagged points that are close together form one alert episode. An episode is true when it overlaps a labelled fault, and false when it does not. A fault is found when any true episode overlaps it. Precision is true episodes divided by all episodes. Recall is faults found divided by faults.
+The lab scores in **episodes**, because that is what on-call feels. Flagged points that are close together form one alert episode. A **labelled** history is one where someone has marked, in advance, exactly when each real fault happened; those marks are the labels. An episode is true when it overlaps a labelled fault, and false when it does not. A fault is found when any true episode overlaps it. Precision is true episodes divided by all episodes. Recall is faults found divided by faults.
 
-The history is synthetic: 14 days of four series, generated from a fixed seed so every learner gets the same numbers. It holds a Monday peak, one fault, a leak, a harmless deploy, and one joint anomaly. You will measure both detectors on it. The seasonal baseline fixes both of Priya's complaints. It also fails in two ways: it flags the harmless deploy, and it misses the joint anomaly. The first is the planned failure of this module.
+The history is synthetic: 14 days of four series (a **time series** is one metric's values in time order, one number per minute here; this page also says metric or signal for the same thing), generated from a fixed seed so every learner gets the same numbers. It holds a Monday peak, one fault, a leak, a harmless deploy, and one joint anomaly. You will measure both detectors on it. The seasonal baseline fixes both of Priya's complaints. It also fails in two ways: it flags the harmless deploy, and it misses the joint anomaly. The first is the planned failure of this module.
 
 ### Why benchmarks mislead
 
@@ -70,7 +70,7 @@ Reading the prepared comparison, you will see three things.
 - Given the misses from the seasonal baseline, it can look at several series together. On the joint anomaly, where orders are a little low and latency a little high, no single series crosses the line, and only a forest that sees the two related series together finds it.
 - It has a setting called **contamination**: your guess of how much of the data is abnormal. The result changes a lot with that guess, and the price of finding the joint case is more false alarms.
 
-So the rule is: add machine learning when a labelled backtest shows it finds something the simple method misses, and you can accept what it costs. Not before.
+So the rule is: add machine learning when a labelled backtest (a replay of the detector over that marked history, scored against the labels) shows it finds something the simple method misses, and you can accept what it costs. Not before.
 
 **Time-series foundation models** are large models pretrained on many time series, then used on yours. A 2026 ICLR paper tested five families on anomaly detection and found performance no meaningfully better than two one-line baselines. Other 2026 work reports gains after fine-tuning. The Deep Dive reads both and runs the one-liners on this module's data.
 
