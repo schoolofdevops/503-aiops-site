@@ -24,7 +24,7 @@ So a detector should not page anyone. The Google SRE book says every page should
 
 ## Static thresholds and seasonal baselines — expected for this time of the week
 
-Your metrics repeat. Traffic has a daily cycle and a weekly cycle. That repeating pattern is **seasonality**. A **baseline** is what you expect the metric to be at this moment. A **seasonal baseline** answers with the pattern: "the same time last week".
+Think of an electricity bill: a high bill in May is judged against last May, not last February. Your metrics repeat. Traffic has a daily cycle and a weekly cycle. That repeating pattern is **seasonality**. A **baseline** is what you expect the metric to be at this moment. A **seasonal baseline** answers with the pattern: "the same time last week".
 
 The seasonal baseline in the lab is simple on purpose:
 
@@ -84,7 +84,7 @@ Instead you join the change ledger to the finding. When a change for the same se
 
 ## The finding — a fixed format that starts an agent run
 
-The data path of the course is high volume and belongs to statistics and classical machine learning. The decision path is low volume and belongs to the agent. A finding is the hand-off between them.
+Think of a nurse who watches every patient and hands the doctor one referral note. The data path of the course is high volume and belongs to statistics and classical machine learning. The decision path is low volume and belongs to the agent. A finding is the hand-off between them.
 
 An **agent** here means a language model, the model, that can call tools and act on what they return, inside limits. A finding follows `schemas/finding.schema.json`: an id, a time, the detector, the service, the signal, the observed and expected values, the score, the window and, when the join is on, `recent_change`. It is checked outside the detector, so a malformed finding costs no model call.
 
@@ -92,7 +92,7 @@ A finding starts one run. The prompt gives the agent the finding, the read helpe
 
 ### Four ways to give the agent the same window
 
-The agent needs the data of the window, and there are four ways to hand it over.
+Think of briefing a colleague: a full printout, a short note, a report, or access to the table. The agent needs the data of the window, and there are four ways to hand it over.
 
 - **Raw series:** paste every point. Nothing is lost, and the model reads every number on every turn.
 - **A short summary:** first, last, minimum, maximum and median for each series. Small, and it hides the pattern of the curve.

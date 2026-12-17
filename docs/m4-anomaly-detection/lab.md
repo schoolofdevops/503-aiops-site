@@ -14,7 +14,7 @@ Time: about 25 minutes for the core path, on a machine that is not busy. About 1
 - **Shell.** Use the Bash or zsh terminal where `make check-tools` passed. The detectors in Part A and Part D run on your machine from files, with `uv`, and need no cluster. The first run downloads a few Python packages, so it needs the network once.
 - **Access.** The cluster `aiops` and `localhost` ports 8080 and 3000. Parts B, C and D call a model through the agent CLI. With no `claude` or `codex` command, or no sign-in, every run is replaced by a recording in `runs/recorded/m4-emailMemoryLeak` and `runs/recorded/m4-normalDeploy`, a prepared four-way table replaces your own runs, and the lab still passes (each agent line of `make check-m4` then ends with `(recorded run)`).
 - **Sign-in for the agent.** The `claude` command needs a Claude Code login, or an Anthropic API key. If you have no login, or `make check-agent` below fails with `Failed to authenticate`, copy `operator/agent.env.example` to `operator/agent.env` and add the line `ANTHROPIC_API_KEY=<your key>`. That file is a local secret and is in `.gitignore`.
-- **Cost.** A model run is limited to 12 turns, 240 seconds and $0.75 (set in `bin/operator`). Measured over two test passes, one run took 4 to 5 turns, 12 to 16 seconds and cost between $0.07 and $0.11, and the three runs of the core path together cost between $0.25 and $0.30. A run that hits a limit is recorded as failed and is not retried. The agent reads a few lines and answers in a fixed format, so a larger model adds cost and no accuracy. The model is chosen in `operator/agent.env`, not in this lab.
+- **Cost.** A model run is limited to 12 turns, 240 seconds and $0.75 (set in `bin/operator`). Measured over two test passes, one run took 4 to 5 turns, 12 to 16 seconds and cost between $0.07 and $0.11, and the three runs of the core path together cost between $0.25 and $0.27. A run that hits a limit is recorded as failed and is not retried. The agent reads a few lines and answers in a fixed format, so a larger model adds cost and no accuracy. The model is chosen in `operator/agent.env`, not in this lab.
 
 Work from one folder, the `aiops-lab` folder of the labs repository, and stay there. Run this once. It prints nothing.
 
@@ -159,7 +159,7 @@ isolation forest on two related misses     7         5      2      0.714      1.
 Prepared result, made by detect/ml_compare.py --write on the seeded history in data/seed/. The data is synthetic: read the pattern, not the numbers.
 ```
 
-Observe: the forest on raw values finds no fault that the seasonal baseline missed. The forest on all four misses finds none either. Only the forest on two related misses (orders and checkout latency, which move together) finds `orderLatencyDecoupling`, and its row has more false episodes. The contamination value (0.05) is a guess about how much of the data is abnormal, and the optional section and the Deep Dive show how much the result moves with it. Machine learning earned a place here only for one event, and at a cost.
+Observe: the forest on raw values finds no fault that the seasonal baseline missed. The forest on all four misses finds none either. Only the forest on two related misses (orders and checkout latency, which move together) finds `orderLatencyDecoupling`, and its row has more false episodes. The contamination value (0.05) is a guess about how much of the data is abnormal, and the Deep Dive reruns it at 0.02 and 0.10 to show how much the result moves with it (the optional section reruns only 0.05). Machine learning earned a place here only for one event, and at a cost.
 
 :::tip[Evidence]
 
@@ -244,7 +244,7 @@ saved in data/live/baseline.json
 
 Observe: one line per service with its normal memory in MiB, a spread and the number of samples. The spread is never smaller than 3 percent of the normal value or 1 MiB, whichever is larger (`floor_pct` and `floor_mib` in the settings), because a quiet pod can have a spread of almost zero and every wobble would then look huge. Your values will differ: a pod that has been up for days normally sits at a different memory from one that has just restarted. If it says "not enough samples", wait one more minute.
 
-Now trip the fault and place orders. `make leak` sets `emailMemoryLeak` to `100x` and places a burst of ten orders. Each order keeps one padded e-mail in memory. In the test runs ten orders added 9 to 14 MiB to the email pod. The value `1000x` pads each e-mail ten times more: ten orders then took the pod to 99 MiB of its 100 MiB limit, and even four orders took it to 92 and 97 MiB, close enough to be killed, so the lab uses `100x`.
+Now trip the fault and place orders. `make leak` sets `emailMemoryLeak` to `100x` and places a burst of ten orders. Each order keeps one padded e-mail in memory. In the recorded test run ten orders added about 10 MiB to the email pod (49.6 to 60.1 MiB). The value `1000x` pads each e-mail ten times more: ten orders then took the pod to 99 MiB of its 100 MiB limit, and even four orders took it to 92 and 97 MiB, close enough to be killed, so the lab uses `100x`.
 
 ```bash
 make leak
@@ -262,6 +262,8 @@ bin/fault emailMemoryLeak 100x
 Observe: the flag line from `bin/fault` (its time is UTC, like every time in this lab), then ten orders with a count of `200` replies. Memory only grows when orders arrive, so for a slower leak you would place fewer orders.
 
 Before the next command, the usage note: it waits for a finding and then starts an agent run, so it calls a model once, for about 15 seconds and a few cents (see **Cost** above). The run is read-only: it may use `ctx changes` and one `recheck`, and nothing else. With no agent CLI on this machine, the command stops after the finding and tells you to read `runs/recorded/m4-emailMemoryLeak`. It takes one to two minutes, because a finding needs three new samples.
+
+Predict first: what will one agent run cost, and how long will it take? Write down a dollar figure and a number of seconds, then run it.
 
 ```bash
 make watch
@@ -338,7 +340,7 @@ jq '{verdict, service, value, summary}' $(ls -dt runs/m4-[0-9]*/ | head -1)answe
 }
 ```
 
-Observe: the summary starts with the finding id and says `fault` or `expected change`, with the evidence. The `verdict` field is `answered` in both cases: it only says the agent could settle the question, and `not_enough_evidence` is the other value. The agent had `ctx changes` and one `recheck`, and made one of each. The hook refuses a second `recheck` with the reason "one re-check per run is allowed, and it has been used", so the limit does not depend on the model following the prompt. `make check-m4` shows the count at the end of the lab. Your wording will differ.
+Observe: the summary starts with the finding id and says `fault` or `expected change`, with the evidence. The `verdict` field is `answered` in both cases: it only says the agent could settle the question, and `not_enough_evidence` is the other value. The agent had `ctx changes` and one `recheck`, and made one of each. The hook refuses a second `recheck` with the reason "one re-check per run is allowed, and it has been used", so the limit does not depend on the model following the prompt. `make check-m4` shows the count at the end of the lab. Your wording will differ. The agent calls the jump "a flat step, not a growing leak" because a real leak grows with every order, and your burst of ten orders adds its memory in one go, which shows as a single step. The detector's job here is the jump away from the baseline, and the agent is right that the step alone does not show a slope.
 
 ## Part C: Run the normal deploy and switch on the change-ledger join
 
@@ -429,6 +431,18 @@ cat $(ls -t runs/findings/*product-catalog*.json | head -1)
 
 Observe: `service` is `product-catalog` and `observed` is well above `expected` (here 26 MiB against 18 MiB: the second pod was still warming up, and it settles higher). There is no `recent_change`, although the ledger has one. The detector does not look at the ledger yet. The fix is one edit, and it is not to stay silent after a deploy. A bad deploy is a recent change too, and it is the cause of many real faults. The fix is to join the change to the finding and let the agent weigh it.
 
+Find the line first. This is a read-only search and prints one line:
+
+```bash
+grep -n join_change_ledger detect/detect.json
+```
+
+[ Expected output ]
+
+```text
+19:  "join_change_ledger": false,
+```
+
 Open `detect/detect.json` in your editor and change `"join_change_ledger": false` to `"join_change_ledger": true`. Save the file. This is the whole edit.
 
 Filename: detect/detect.json (excerpt, after the edit)
@@ -460,7 +474,7 @@ run folder: runs/m4-20261218-012840
 19:58:52 email 60.2 MiB (z +0.0); product-catalog 26.8 MiB (z +8.8)
 ```
 
-Observe: the `FINDING` line now ends with `recent change chg-...` and the change id. The finding is raised in both cases; the join only adds the evidence. Read what the agent made of it.
+Observe: the `FINDING` line now ends with `recent change chg-...` and the change id. The finding is raised in both cases; the join only adds the evidence. Read what the agent made of it. Predict first: scale-out or fault? Write down your answer, then run it.
 
 ```bash
 jq '{verdict, service, summary, recent_changes}' $(ls -dt runs/m4-[0-9]*/ | head -1)answer.json
@@ -507,6 +521,8 @@ inputs written to evals/m4-four-ways/
 ```
 
 Observe: the number of characters given in each way. The raw series is by far the largest, and the other three are small. Characters are not tokens, but tokens follow them. Open the prepared comparison: one recorded run for each way, with the tokens read and written, the cost, the time, the number of tool calls and whether the answer was correct (the service is `email` and the value is within 0.5 MiB of its last point).
+
+Predict first: which way will turn out the cheapest run, and which one made tool calls? Write down your guess, then run it.
 
 ```bash
 make four-ways
@@ -588,6 +604,8 @@ PASS  the run made one scoped re-check
 PASS  the agent tried no write tool
 PASS  four-way comparison read and your reading recorded: sql for a window like this: it reads only what it asks for, and the an
 ```
+
+The last line is cut at 70 characters of your sentence by the checker itself, so it can end mid-word. That is expected.
 
 Observe: every line should say `PASS`. A `FAIL` line names what is missing and the command that makes it. The lines are: both detectors scored, the leak missed by the threshold and found by the baseline, the planned failure, a finding for the leak, a deploy finding with its change id, an agent run that a finding started, one re-check, no write tried, and your reading of the four ways. The agent line shows the latest run a finding started, here the deploy; the re-check line says `no re-check` if the agent chose not to use its one call, which is allowed.
 
