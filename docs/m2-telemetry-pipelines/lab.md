@@ -194,7 +194,7 @@ service_instance_id  2
 k8s_pod_name         2
 ```
 
-Observe: `demo_cart_trace_id` has by far the most values, and it grows with every order. The attribute in the code is `demo.cart.trace_id`, and Prometheus turns the dots into underscores.
+Observe: `demo_cart_trace_id` has by far the most values, and it grows with every order. The two counts come from commands run a minute apart, so they are one snapshot each: on the run that produced this page the series count was 705, which is 47 trace ids times 15 buckets, and the label listing a moment earlier showed 46 trace ids, because another order landed in between. Your numbers will differ, and the series count is always the label values times 15. The attribute in the code is `demo.cart.trace_id`, and Prometheus turns the dots into underscores.
 
 Drop it in one edit. Open `file: telemetry/collector-values.yaml`, find the processor `attributes/metrics`, and replace `unused.attribute` with the attribute you found.
 
