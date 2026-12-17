@@ -39,7 +39,7 @@ labels with the most values:
   13	v8js_heap_space_name
 ```
 
-The first list is the metrics with the most series. The second is the labels with the most distinct values. The surprise is the top metric: it is not one of the shop's own metrics but `traces_spanmetrics_latency_bucket`, which Tempo derives from every span, one series per service, operation, status and histogram bucket. Telemetry you did not write can be the biggest line on the bill. A label with thousands of values, such as a user id, would rise to the top of the second list, and it is a candidate for dropping or for being turned into a log field.
+The first list is the metrics with the most series. The second is the labels with the most distinct values. The surprise is the top metric: it is not one of the shop's own metrics but `traces_spanmetrics_latency_bucket`, which Tempo derives from every span, one series per service, operation, status and histogram bucket. Telemetry you did not write can be the biggest line on the bill. If you run this right after the lab, `demo_cart_get_cart_latency_seconds_bucket` and the label `demo_cart_trace_id` may also sit near the top. Those are the series from the overflow flag, still held in Prometheus' recent data even though the Collector now drops the attribute. They stop growing at once and age out with retention, which is the point: a fix in the pipeline stops new damage, it does not erase what was already stored. A label with thousands of values, such as a user id, would rise to the top of the second list, and it is a candidate for dropping or for being turned into a log field.
 
 This matters when a monitoring bill jumps: the top of this list names the metric, and the label list names the attribute, without anyone reading dashboards.
 
