@@ -83,7 +83,7 @@ make port-forward
 [ Expected output ]
 
 ```text
-port-forward port-forward started on localhost:8080
+port-forward started on localhost:8080
 ```
 
 If the port already answers, it says so and does nothing. Now place orders until three in a row succeed. Each order adds an item to a cart and checks out, and the script prints the result. After a fresh install the first orders can print `504` or `000` while the services warm up, and on a busy laptop that can take a few minutes. The script says so and keeps trying.

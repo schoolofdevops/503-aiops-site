@@ -21,7 +21,7 @@
 ## M3 · Topology, Changes and Tool Choice: Service Topology, Change Data and Agent Tool Choice
 
 - [Lesson: Service Topology, Change Data and Agent Tool Choice](https://schoolofdevops.github.io/503-aiops-site/docs/m3-topology-changes-tool-choice/lesson.md)
-- [Lab: Service Topology, Change Data and Agent Tool Choice](https://schoolofdevops.github.io/503-aiops-site/docs/m3-topology-changes-tool-choice/lab.md)
+- [Build topology, owner and change data for an agent](https://schoolofdevops.github.io/503-aiops-site/docs/m3-topology-changes-tool-choice/lab.md)
 ## M4 · Anomaly Detection: Anomaly Detection with Statistics and Machine Learning
 
 - [Lesson: Anomaly Detection with Statistics and Machine Learning](https://schoolofdevops.github.io/503-aiops-site/docs/m4-anomaly-detection/lesson.md)

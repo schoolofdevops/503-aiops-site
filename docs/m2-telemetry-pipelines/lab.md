@@ -152,8 +152,8 @@ make port-forward grafana
 [ Expected output ]
 
 ```text
-port-forward port-forward started on localhost:8080
-port-forward grafana started on localhost:3000
+port-forward started on localhost:8080
+grafana started on localhost:3000
 ```
 
 Now trip the fault. `cartFailure` is a feature flag that makes the cart service fail. Predict first: will a customer see an error at checkout? Write your answer down. Then run both commands. They set the flag to `100%` and place a short burst of eight orders, which is gentler on a small machine than a steady load.
@@ -658,8 +658,8 @@ make port-forward grafana
 [ Expected output ]
 
 ```text
-port-forward port-forward started on localhost:8080
-port-forward grafana started on localhost:3000
+port-forward started on localhost:8080
+grafana started on localhost:3000
 ```
 
 Clear the flags, place twelve orders, wait 30 seconds for Tempo to store the traces, and count the front-door traces stored in the last minute.
