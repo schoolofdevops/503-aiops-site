@@ -259,7 +259,7 @@ bin/fault emailMemoryLeak 100x
   10 200
 ```
 
-Observe: the flag line from `bin/fault` (its time is UTC, like every time in this lab), then ten orders with a count of `200` replies. Memory only grows when orders arrive, so for a slower leak you would place fewer orders.
+Observe: the flag line from `bin/fault` (its time is UTC, like every time this lab prints; only run-folder names such as `runs/m4-...-20261217-203500` use your local time), then ten orders with a count of `200` replies. Memory only grows when orders arrive, so for a slower leak you would place fewer orders.
 
 Before the next command, the usage note: it waits for a finding and then starts an agent run, so it calls a model once, for about 15 seconds and a few cents (see **Cost** above). The run is read-only: it may use `ctx changes` and one `recheck`, and nothing else. With no agent CLI on this machine, the command stops after the finding and tells you to read `runs/recorded/m4-emailMemoryLeak`. It takes one to two minutes, because a finding needs three new samples.
 
@@ -670,7 +670,21 @@ make orders N=12
   12 200
 ```
 
-Wait another minute: the latency reaches Prometheus about a minute after an order, and a recording made too early has no point after the flag (the replay then says `need at least 4 points before and 1 after the fault`). Then record the last 10 minutes of the shipping p95 latency from Prometheus, through Grafana (`make grafana` must be running).
+Wait another minute: the latency reaches Prometheus about a minute after an order, and a recording made too early has no point after the flag (the replay then says `need at least 4 points before and 1 after the fault`). Then record the last 10 minutes of the shipping p95 latency from Prometheus, through Grafana.
+
+Start Grafana's port-forward first: the recording reads Prometheus through it, and the Teardown of Part D stopped it. If it is already running, the command says so and changes nothing.
+
+```bash
+make grafana
+```
+
+[ Expected output ]
+
+```text
+grafana started on localhost:3000
+```
+
+Now record.
 
 ```bash
 python3 detect/replay.py record intl
@@ -710,7 +724,7 @@ bin/fault clear
 
 ## Optional: Mine log templates with Drain3
 
-About 2 minutes. A detector can watch log lines too, but a raw line has ids and times in it. **Drain3** groups lines that differ only in those variable words into one template, so a template count becomes a number to watch. Export 15 minutes of telemetry first (`make grafana` must be running).
+About 2 minutes. A detector can watch log lines too, but a raw line has ids and times in it. **Drain3** groups lines that differ only in those variable words into one template, so a template count becomes a number to watch. Export 15 minutes of telemetry first. The export reads through Grafana, so run `make grafana` first if you skipped the section above.
 
 ```bash
 make export-window MINUTES=15

@@ -95,7 +95,7 @@ A finding starts one run. The prompt gives the agent the finding, the read helpe
 Think of briefing a colleague: a full printout, a short note, a report, or access to the table. The agent needs the data of the window, and there are four ways to hand it over.
 
 - **Raw series:** paste every point. Nothing is lost, and the model reads every number on every turn.
-- **A short summary:** first, last, minimum, maximum and median for each series. Small, and it hides the pattern of the curve.
+- **A short summary:** six numbers for each series: the point count, first, last, minimum, maximum and median. Small, and it hides the pattern of the curve.
 - **A detector result:** the episodes. Small, and only as right as the detector.
 - **SQL over the export:** give the agent a table and let it query. **SQL** is the standard language for asking questions of a table. The agent reads only what it asks for, and every query is logged. The cost is more turns.
 
