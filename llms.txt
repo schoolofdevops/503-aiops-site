@@ -12,7 +12,7 @@
 ## M1 · Introduction to AIOps: Introduction to AIOps and the Manual Baseline
 
 - [Lesson: Introduction to AIOps and the Manual Baseline](https://schoolofdevops.github.io/503-aiops-site/docs/m1-introduction-to-aiops/lesson.md)
-- [Lab: Introduction to AIOps and the Manual Baseline](https://schoolofdevops.github.io/503-aiops-site/docs/m1-introduction-to-aiops/lab.md)
+- [Diagnose and fix a shop fault with kubectl](https://schoolofdevops.github.io/503-aiops-site/docs/m1-introduction-to-aiops/lab.md)
 ## M2 · Telemetry Pipelines: Telemetry Pipelines for Logs, Metrics, Traces and Events
 
 - [Lesson: Telemetry Pipelines for Logs, Metrics, Traces and Events](https://schoolofdevops.github.io/503-aiops-site/docs/m2-telemetry-pipelines/lesson.md)
