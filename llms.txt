@@ -25,7 +25,7 @@
 ## M4 · Anomaly Detection: Anomaly Detection with Statistics and Machine Learning
 
 - [Lesson: Anomaly Detection with Statistics and Machine Learning](https://schoolofdevops.github.io/503-aiops-site/docs/m4-anomaly-detection/lesson.md)
-- [Lab: Anomaly Detection with Statistics and Machine Learning](https://schoolofdevops.github.io/503-aiops-site/docs/m4-anomaly-detection/lab.md)
+- [Detect a memory leak and start an agent run](https://schoolofdevops.github.io/503-aiops-site/docs/m4-anomaly-detection/lab.md)
 - [Deep Dive: Anomaly Detection with Statistics and Machine Learning](https://schoolofdevops.github.io/503-aiops-site/docs/m4-anomaly-detection/deep-dive.md)
 ## M5 · Alert Noise and Triage: Alert Noise Reduction and Incident Triage
 
