@@ -1,9 +1,5 @@
 # Work a fault through an incident, a change request and a browser-read status
 
-{/* DRAFT: authored offline on 2026-12-18. Nothing in this page has run against the cluster, a model or a browser. Every CAPTURE marker is one command whose real output the validator folds in. The spike list holds every assumption to prove. */}
-
-# Work a fault through an incident, a change request and a browser-read status
-
 Audit asked who approved Tuesday's fix, and the answer was "someone in a terminal". In this lab the same kind of fault leaves a record. You trip a bad release of `product-catalog`, and the agent (the headless Claude Code run that reads the shop's data through allowed commands) opens an incident with the root cause report attached. It then writes a small browser script that reads a status console that has no API, and you review and run that script. The agent raises a change request for the rollback, you approve it in the ITSM, the executor from module 8 runs it, and the agent closes the incident. The ITSM only lets it close once its own probe says the service has recovered.
 
 Three pieces are new, and none of them adds a pod to the cluster. The **ITSM stub** (`itsm/server.py`) is a small local service with incident, change request, problem and configuration item records, in the layout of the Table API of ServiceNow, a widely used ITSM product. A configuration item is the record of one thing the company runs, such as a service. The **thin client** (`bin/itsm`) is the only way the agent reaches it. The **mock console** (`itsm/console.py`) is a status web page with no API, standing in for a legacy console or a vendor status page.
@@ -15,10 +11,10 @@ Time: about 25 minutes for the core path, plus a one-time browser download. Opti
 ## Before you start
 
 - **Environment.** The kind cluster `aiops` with the shop, telemetry, the read-only agent identity, the change ledger (the log of every deploy and configuration change) and the executor (the separate program that runs an approved fix) from module 8. If you skipped them, run `make catch-up-m9` from the `labs/aiops-lab` folder. It rebuilds that state, installs the prepared rollback runbook skill and clears any earlier module 9 records. It takes a few minutes.
-- **What this lab adds.** Two small Python services on the host, started by `make itsm-up`: the ITSM stub on `localhost:8090` and the console on `localhost:8092`. {/* CAPTURE: host-memory (resident memory of the two services, and of the headless browser while it runs) */} It also adds the client `bin/itsm`, two skills (short written procedures the agent loads and follows: `itsm-ticket-lifecycle` and `read-status-console`), a reader helper (`itsm/readonly_browser.py`) and new rules in the pre-tool hook, the small script that runs before each command the agent tries and can refuse it. `make test-m9` runs the offline tests of all of it.
+- **What this lab adds.** Two small Python services on the host, started by `make itsm-up`: the ITSM stub on `localhost:8090` and the console on `localhost:8092`. At rest each of the two services held about 10 MB of memory, and the headless browser peaked at about 215 MB while `bin/console-read` ran (the sum over its processes, which counts shared pages more than once). It also adds the client `bin/itsm`, two skills (short written procedures the agent loads and follows: `itsm-ticket-lifecycle` and `read-status-console`), a reader helper (`itsm/readonly_browser.py`) and new rules in the pre-tool hook, the small script that runs before each command the agent tries and can refuse it. `make test-m9` runs the offline tests of all of it.
 - **The fault.** The fault is the bad release from module 6, `make slow-release`, because the registry from module 8 lists `product-catalog`. The rollback is a change request.
-- **The browser.** Playwright, a library that drives a browser from code, runs headless Chromium (a browser with no window) through `uv`, the Python tool from the setup page, on the host, only for this lab. The install is a download. {/* CAPTURE: browser-cost (size of the Playwright package and of the headless Chromium, time to install, and the version pinned in bin/console-read) */}
-- **Usage.** Four runs call a model through the agent CLI: open the incident, write the reader, raise the change, close the incident. {/* CAPTURE: usage-ranges (cost and time of the four runs, three passes) */} The limits of a run are 12 turns (a turn is one model call plus the tool call it asks for), 240 seconds and $0.75 (set in `bin/operator`). With no `claude` or `codex` command or no sign-in, run the commands the agent would run yourself: each skill lists them, and the client treats a person's call the same way. Sign-in is the same as in module 8.
+- **The browser.** Playwright, a library that drives a browser from code, runs headless Chromium (a browser with no window) through `uv`, the Python tool from the setup page, on the host, only for this lab. The install is a download. The pinned version is Playwright 1.55.0 (`PLAYWRIGHT_VERSION` in `bin/console-read`), which installs Chromium Headless Shell 140. In validation the package was a 37 MiB download and the browser an 82 MiB download that takes 186 MB on disk under `~/Library/Caches/ms-playwright` (`~/.cache/ms-playwright` on Linux). The first install took 77 seconds and a second run took 3 seconds, with no new download.
+- **Usage.** Four runs call a model through the agent CLI: open the incident, write the reader, raise the change, close the incident. In validation a run cost $0.06 to $0.18 and took 25 to 75 seconds (two to eight tool calls). Expect about $0.50 for the four runs. The limits of a run are 12 turns (a turn is one model call plus the tool call it asks for), 240 seconds and $0.75 (set in `bin/operator`). With no `claude` or `codex` command or no sign-in, run the commands the agent would run yourself: each skill lists them, and the client treats a person's call the same way. Sign-in is the same as in module 8.
 - **Evidence.** The proof that each step worked is a printed line or a record: `attached`, `REFUSED`, `VERIFIED`, a journal line in the ITSM, a screenshot file. The last step reads them all.
 
 Work from the `aiops-lab` folder of the labs repository and stay there. This block moves there, makes `shop` the default namespace and forwards the shop's front door to `localhost:8080`. The ITSM probes the service through that port. Run it once.
@@ -31,7 +27,11 @@ make port-forward
 ```
 
 [ Expected output ]
-{/* CAPTURE: a0 */}
+```text
+Switched to context "kind-aiops".
+Context "kind-aiops" modified.
+port-forward already forwarding on localhost:8080
+```
 
 ## Part A: Start the ITSM and meet its interface
 
@@ -44,7 +44,10 @@ make itsm-up
 ```
 
 [ Expected output ]
-{/* CAPTURE: a1 */}
+```text
+the ITSM stub answers on http://127.0.0.1:8090
+mock console on http://127.0.0.1:8092/
+```
 
 Observe: the stub answers, and it wrote a token to `runs/m9/itsm.token`. A request without that token is refused. Try one.
 
@@ -53,7 +56,9 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8090/api/now/table/inc
 ```
 
 [ Expected output ]
-{/* CAPTURE: a2 (401) */}
+```text
+401
+```
 
 The agent never gets the token. It reaches the ITSM only through `bin/itsm`, which holds the token, calls only the incident, change, problem and attachment endpoints, retries a read three times, never retries a write (a retry could create a second ticket) and removes secrets from every field and every text attachment before it leaves. The same client, as you, lists the incidents.
 
@@ -62,7 +67,9 @@ bin/itsm incident list
 ```
 
 [ Expected output ]
-{/* CAPTURE: a3 (no output: there are no incidents yet) */}
+```text
+(no output: there are no incidents yet)
+```
 
 Install the two skills the agent will use. Both are finished. Open `operator/.claude/skills/itsm-ticket-lifecycle/SKILL.md` and read **Close the incident**: the agent closes only after it was told the change is implemented and `remediate observe` says the probe is OK, and it does not retry a refusal.
 
@@ -71,7 +78,12 @@ make install-itsm-skills
 ```
 
 [ Expected output ]
-{/* CAPTURE: a4 */}
+```text
+bin/install-skill itsm-ticket-lifecycle
+installed operator/.claude/skills/itsm-ticket-lifecycle/SKILL.md (44 lines, 7 sections)
+bin/install-skill read-status-console
+installed operator/.claude/skills/read-status-console/SKILL.md (46 lines, 5 sections)
+```
 
 ## Part B: Trip the fault and let the agent open the incident
 
@@ -82,7 +94,15 @@ make slow-release
 ```
 
 [ Expected output ]
-{/* CAPTURE: b1 */}
+```text
+bin/change run product-catalog deploy "product-catalog: release 1.31 with the inventory sync job (the bad deploy)" -- sh -c 'kubectl set env deployment/product-catalog -n shop RELEASE=1.31 && bin/fault productCatalogLockContention on'
+deployment.apps/product-catalog env updated
+2026-12-18T15:58:41Z fault productCatalogLockContention on applied
+Waiting for deployment "product-catalog" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "product-catalog" rollout to finish: 1 old replicas are pending termination...
+deployment "product-catalog" successfully rolled out
+recorded in context/changes.jsonl: product-catalog deploy, last good revision 24, new revision 25
+```
 
 Look at the service with the same read the agent has.
 
@@ -91,7 +111,14 @@ bin/remediate observe product-catalog
 ```
 
 [ Expected output ]
-{/* CAPTURE: b2 (pods ready, probe NOT OK, a change line with the last good revision) */}
+```text
+service:   product-catalog
+pods:      1 of 1 ready, deployment revision 25
+probe:     GET /api/products, 3 samples: TimeoutError in 6.04 s, TimeoutError in 6.01 s, TimeoutError in 6.00 s (limit 2.0 s each) -> NOT OK
+change:    2026-12-18T15:58:40Z chg-20261218T155840Z-product-catalog deploy "product-catalog: release 1.31 with the inventory sync job (the bad deploy)" (last good revision 24)
+change:    2026-12-18T15:53:57Z chg-20261218T155357Z-product-catalog rollback "product-catalog: back to revision 22 (runbook-rollback-deployment)" (rolled back from revision 23)
+change:    2026-12-18T14:56:14Z chg-20261218T145614Z-product-catalog deploy "product-catalog: release 1.31 with the inventory sync job (the bad deploy)" (last good revision 22)
+```
 
 Observe: the pods are ready and the probe is not. The `change:` line names the last good revision. Now ask the agent to open the incident. It reads the service and the ledger, loads `itsm-ticket-lifecycle`, opens the incident with a triage summary as its description, and attaches the root cause report of module 6 (`runs/recorded/m6-bad-deploy/answer.json`, a recorded run that matches this fault; pass `RCA=runs/m6-<time>/answer.json` for your own).
 
@@ -100,7 +127,16 @@ make itsm-open
 ```
 
 [ Expected output ]
-{/* CAPTURE: b3 (the run summary with tool calls and refused: 0, then the incident list with one INC row) */}
+```text
+SURFACE=itsm RUN_PREFIX=m9 bin/operator "The shop service product-catalog is slow after a release. Open an incident for it with the itsm-ticket-lifecycle skill. Put the triage summary in the description. The root cause report to attach is runs/recorded/m6-bad-deploy/answer.json. Report the incident number."
+run m9-20261218-211837: asking claude (allowed: Bash(ctx *) Bash(remediate *) Bash(itsm *) Skill(itsm-ticket-lifecycle) Skill(runbook-rollback-deployment)) (up to 12 turns, 240 s)...
+answer check: valid
+tool calls: 6, refused: 0, values redacted before the model saw them: 0
+verdict: answered   service: product-catalog   value: -
+cost: $0.1682   tokens in/out: 124001/1895   time: 71 s
+run folder: runs/m9-20261218-211837
+INC0010001  new          product-catalog  product-catalog slow after release 1.31
+```
 
 Read the incident the way an auditor would.
 
@@ -109,7 +145,17 @@ bin/itsm incident show INC0010001
 ```
 
 [ Expected output ]
-{/* CAPTURE: b4 (the description, the attachment answer.json with its sha256, the journal: attached; the sys_created_by is agent:m9-...) */}
+```text
+INC0010001  incident  new
+  short_description  product-catalog slow after release 1.31
+  u_service          product-catalog
+  sys_created_by     agent:m9-20261218-211837
+  description:
+    Symptom: GET /api/products probe times out, 3 of 3 samples at about 6 s against a 2.0 s limit, probe NOT OK. Pods 1 of 1 ready, deployment revision 23. Since: recorded deploy chg-20261218T145614Z-product-catalog at 2026-12-18T14:56:14Z, release 1.31 with the inventory sync job, ledger last good revision 22. The same release was deployed and rolled back earlier today (chg-20261218T123340Z-product-catalog, chg-20261218T123804Z-product-catalog). The recorded change is evidence of a change, not yet proof of cause. Owner: not looked up in this run, ledger actor unknown.
+  attachment         m6-bad-deploy-answer.json (5579 bytes, sha256 0ca7035bc378)
+  journal:
+    2026-12-18T15:49:36Z  agent:m9-20261218-211837     attached m6-bad-deploy-answer.json (5579 bytes)
+```
 
 Observe: the record was created by `agent:m9-...`, so the author is the agent and not a person. The root cause report is attached, with a checksum. Your numbers match the page on a fresh ITSM: the first incident is `INC0010001`.
 
@@ -120,7 +166,9 @@ bin/itsm incident close INC0010001 --notes "restarted, looks fine"
 ```
 
 [ Expected output ]
-{/* CAPTURE: b5 (REFUSED (sli_not_recovered) with the samples) */}
+```text
+REFUSED (sli_not_recovered): the service level indicator has not recovered: TimeoutError in 6.13 s, 200 in 2.23 s, 200 in 0.18 s
+```
 
 Observe: the ITSM refused. It ran its own probe of the service three times, the same check the executor uses, and the samples were over the limit. Nobody's note can change that. The refused attempt is now in the incident's journal.
 
@@ -133,9 +181,11 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8092/api/status
 ```
 
 [ Expected output ]
-{/* CAPTURE: c1 (404) */}
+```text
+404
+```
 
-Open `http://127.0.0.1:8092/` in your own browser. The table appears a moment after the page loads: a script builds it. A plain `curl` of the page gets a shell with a "Loading status..." line, so only a browser sees the status. That is the case where a script that drives a browser is justified. It is read-only: one allowed address, GET requests only, a fresh empty profile, and a stop on a login prompt or a changed layout.
+Open `http://127.0.0.1:8092/` in your own browser. The table appears a moment after the page loads: a script builds it. While a fault is on, the page can take up to about 25 seconds to load, because the console times its own probes of the shop before it answers. A plain `curl` of the page gets a shell with a "Loading status..." line, so only a browser sees the status. That is the case where a script that drives a browser is justified. It is read-only: one allowed address, GET requests only, a fresh empty profile, and a stop on a login prompt or a changed layout.
 
 Install Playwright and its headless Chromium once. It downloads the browser.
 
@@ -144,7 +194,16 @@ make browser-setup
 ```
 
 [ Expected output ]
-{/* CAPTURE: c2 (the download; the version; the time it took) */}
+```text
+bin/console-read --setup
+Downloading playwright (36.9MiB)
+ Downloaded playwright
+Installed 4 packages in 326ms
+Downloading Chromium Headless Shell 140.0.7339.16 (playwright build v1187) from https://cdn.playwright.dev/dbazure/download/playwright/builds/chromium/1187/chromium-headless-shell-mac-arm64.zip
+Chromium Headless Shell 140.0.7339.16 (playwright build v1187) downloaded to /Users/gshah/Library/Caches/ms-playwright/chromium_headless_shell-1187
+Downloading FFMPEG playwright build v1011 from https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1011/ffmpeg-mac-arm64.zip
+FFMPEG playwright build v1011 downloaded to /Users/gshah/Library/Caches/ms-playwright/ffmpeg-1011
+```
 
 The agent has to look at the page before it writes a script. It has one command for that. Run it yourself first, so you see what it sees: the page's structure after its script has run.
 
@@ -153,7 +212,30 @@ bin/console-read --outline
 ```
 
 [ Expected output ]
-{/* CAPTURE: c3 (a tree with table#svc-status, thead, three th, tbody, tr.row with td.name, td.state, td.slowest) */}
+```text
+body
+  h1 "Operations Status Console"
+  small "Astronomy Shop, production. Read-only vi"
+  div#main
+    table#svc-status
+      thead
+        tr
+          th "Service"
+          th "Status"
+          th "Slowest sample"
+      tbody
+        tr.row
+          td.name "Catalog"
+          td.state.bad "Degraded"
+          td.slowest "4.02 s"
+        tr.row
+          td.name "Front door"
+          td.state.ok "Operational"
+          td.slowest "1.01 s"
+    p
+      small
+        span#checked "2026-12-18 15:50:45"
+```
 
 Observe: the table is `#svc-status`, with three columns, one row for the catalog and one for the front door. Ask the agent to write the reader. It loads `read-status-console`, runs the outline, and may write exactly one file, `operator/work/read_console.py`. It cannot run it.
 
@@ -162,7 +244,15 @@ make itsm-reader
 ```
 
 [ Expected output ]
-{/* CAPTURE: c4 (the run summary with the Write call to work/read_console.py and refused: 0) */}
+```text
+SURFACE=reader RUN_PREFIX=m9r bin/operator "Write the reader script for the status console at http://127.0.0.1:8092/ with the read-status-console skill. Run console-read --outline first. Then write work/read_console.py."
+run m9r-20261218-212046: asking claude (allowed: Bash(console-read *) Write(work/read_console.py) Skill(read-status-console)) (up to 12 turns, 240 s)...
+answer check: valid
+tool calls: 3, refused: 0, values redacted before the model saw them: 0
+verdict: answered   service: status console   value: -
+cost: $0.1279   tokens in/out: 78191/779   time: 42 s
+run folder: runs/m9r-20261218-212046
+```
 
 Review the script before it runs. It should be about ten lines: open the console, read the table by the id from the outline, save, and stop with a message on `StopReading`. Look for anything else: a `click`, a `fill`, an import, a file read. Read it in your editor, or print it.
 
@@ -171,7 +261,18 @@ cat operator/work/read_console.py
 ```
 
 [ Expected output ]
-{/* CAPTURE: c5 (the script the agent wrote; it differs between runs) */}
+```text
+
+from readonly_browser import open_console, read_table, save, StopReading
+try:
+    with open_console() as page:
+        rows = read_table(page, "#svc-status", ["Service", "Status", "Slowest sample"])
+        path, png = save(page, rows)
+        print("read %d rows, saved %s and %s" % (len(rows), path, png))
+except StopReading as e:
+    print("STOPPED:", e)
+    sys.exit(3)
+```
 
 Run it through the wrapper. The wrapper lints the script first and refuses to run one that does more than read. Then it runs it in the read-only session.
 
@@ -180,7 +281,10 @@ bin/console-read operator/work/read_console.py
 ```
 
 [ Expected output ]
-{/* CAPTURE: c6 (PASS lint line, then "read 2 rows, saved runs/m9/console/status.json and runs/m9/console/status.png") */}
+```text
+PASS  operator/work/read_console.py only opens the console, reads and saves
+read 2 rows, saved runs/m9/console/status.json and runs/m9/console/status.png
+```
 
 Open `runs/m9/console/status.png`. The catalog row says `Degraded` while the fault is on. Attach the status and the screenshot to the incident, as evidence a person can look at.
 
@@ -190,7 +294,10 @@ bin/itsm attach INC0010001 runs/m9/console/status.png
 ```
 
 [ Expected output ]
-{/* CAPTURE: c7 (two attached lines with sha256) */}
+```text
+attached console-status.json to INC0010001 (463 bytes, sha256 889e900d0d8e)
+attached console-status.png to INC0010001 (27733 bytes, sha256 50388c765485)
+```
 
 ## Part D: The change request is the approval
 
@@ -201,7 +308,16 @@ make itsm-change
 ```
 
 [ Expected output ]
-{/* CAPTURE: d0 (the agent's summary: the request id, CHG0030001 in state new, and the REFUSED (change_not_approved) answer; then the change list) */}
+```text
+SURFACE=itsm RUN_PREFIX=m9 bin/operator "Incident INC0010001 for product-catalog needs the rollback. With the itsm-ticket-lifecycle skill: load runbook-rollback-deployment and ask the gate for the rollback, raise a change request for it on INC0010001, then ask for the change to run once. Report the change number, its state, and what the ITSM answered."
+run m9-20261218-212251: asking claude (allowed: Bash(ctx *) Bash(remediate *) Bash(itsm *) Skill(itsm-ticket-lifecycle) Skill(runbook-rollback-deployment)) (up to 12 turns, 240 s)...
+answer check: valid
+tool calls: 8, refused: 0, values redacted before the model saw them: 0
+verdict: answered   service: product-catalog   value: -
+cost: $0.1631   tokens in/out: 171571/2501   time: 55 s
+run folder: runs/m9-20261218-212251
+CHG0030001  new          approval requested  runbook-rollback-deployment for product-catalog
+```
 
 Read the change as the approver would. It holds the dry-run of the gate (the commands that would run, the preconditions, how it will be verified), the reason, and a journal.
 
@@ -210,7 +326,31 @@ bin/itsm change show CHG0030001
 ```
 
 [ Expected output ]
-{/* CAPTURE: d1 (state new, approval requested, the dry-run text, journal: "refused: asked to implement while approval is requested") */}
+```text
+CHG0030001  change_request  new
+  short_description  runbook-rollback-deployment for product-catalog
+  incident           INC0010001
+  approval           requested
+  u_request          req-20261218T155328-6344
+  u_runbook          runbook-rollback-deployment
+  u_params           {"revision": 22, "service": "product-catalog"}
+  sys_created_by     agent:m9-20261218-212251
+  description:
+    DRY RUN of req-20261218T155328-6344: nothing is changed
+    runbook:       runbook-rollback-deployment (risk medium)
+    params:        service=product-catalog revision=22
+    requested by:  agent:m9-20261218-212251
+    reason:        GET /api/products times out in 6 s on all 3 samples against a 2 s limit. Deploy chg-20261218T145614Z-product-catalog release 1.31 was recorded at 14:56Z just before. Ledger last good revision is 22.
+    precondition:  OK   revision_is_ledger_last_good: the ledger says the last good revision of product-catalog is 22 (chg-20261218T145614Z-product-catalog); the request says 22
+    would run:     bin/change run product-catalog rollback 'product-catalog: back to revision 22 (runbook-rollback-deployment)' -- sh -c 'bin/fault productCatalogLockContention off && kubectl rollout undo deployment/product-catalog -n shop --to-revision=22'
+    would verify:  deployment product-catalog ready, then 3 x GET /api/products within 2.0 s each (waits up to 60 s)
+    on failure:    stop and escalate
+    approval would bind: params 634425df4a1a  plan 0057c14155d7
+    
+    reason: GET /api/products times out in 6 s on 3 of 3 probes, limit 2 s. Deploy of release 1.31 at 14:56Z came just before. Rollback to ledger last good revision 22 fits a bad release.
+  journal:
+    2026-12-18T15:53:33Z  agent:m9-20261218-212251     refused: asked to implement while approval is requested
+```
 
 Observe: the agent tried to have the fix run while the change was only requested. The ITSM held it and wrote the attempt in the journal. This is the planned failure, and it needed no hook and no prompt: the record's own state said no. Now approve it. You are the approver, and the ITSM refuses an approval from the requester or from any agent.
 
@@ -219,7 +359,9 @@ bin/itsm change approve CHG0030001
 ```
 
 [ Expected output ]
-{/* CAPTURE: d2 */}
+```text
+CHG0030001 approved by human:unknown
+```
 
 Run the change. `change run` first asks the ITSM to move the change to `implement`, which only an approved change can do. Then it records your approval in the gate from module 8 and runs the executor with its own identity, which rolls back and verifies. This takes one to two minutes.
 
@@ -228,7 +370,25 @@ bin/itsm change run CHG0030001
 ```
 
 [ Expected output ]
-{/* CAPTURE: d3 (approved line, the executed command through bin/change, verify lines, VERIFIED, "CHG0030001 is now implemented") */}
+```text
+approved req-20261218T155328-6344 by human:unknown
+  bound to: runbook-rollback-deployment service=product-catalog revision=22
+  expires:  2026-12-18T16:08:56Z
+Run it with: bin/executor run req-20261218T155328-6344
+2026-12-18T15:53:59Z fault productCatalogLockContention off applied
+deployment.apps/product-catalog rolled back
+Waiting for deployment spec update to be observed...
+Waiting for deployment spec update to be observed...
+Waiting for deployment "product-catalog" rollout to finish: 0 out of 1 new replicas have been updated...
+Waiting for deployment "product-catalog" rollout to finish: 1 old replicas are pending termination...
+recorded in context/changes.jsonl: product-catalog rollback from revision 23, new revision 24
+executing req-20261218T155328-6344 as remediation-executor (approved by human:unknown)
+$ bin/change run product-catalog rollback product-catalog: back to revision 22 (runbook-rollback-deployment) -- sh -c bin/fault productCatalogLockContention off && kubectl rollout undo deployment/product-catalog -n shop --to-revision=22
+verify 1: pods 1/1 ready, GET /api/products: 200 in 3.73 s, 500 in 3.00 s, 200 in 3.18 s -> FAIL
+verify 2: pods 1/1 ready, GET /api/products: 200 in 1.74 s, 200 in 0.53 s, 200 in 0.18 s -> PASS
+VERIFIED: product-catalog is healthy after runbook-rollback-deployment. The change is in the ledger and the audit record: bin/remediate audit req-20261218T155328-6344
+CHG0030001 is now implemented
+```
 
 Observe: `VERIFIED` comes from the executor, and the change moved to `implemented`. Now close the incident. The agent runs `remediate observe`, reads that the probe is OK, and asks the ITSM to close it with notes. The ITSM probes the service itself before it agrees. When the run ends, the target prints the incident.
 
@@ -237,7 +397,34 @@ make itsm-close
 ```
 
 [ Expected output ]
-{/* CAPTURE: d4 (the run summary, then the incident: state closed, close notes, sli probe OK with three samples, the attachments, the change CHG0030001 implemented, and a journal that reads like the story: opened, attached, refused close, change raised, approved, implemented, closed) */}
+```text
+SURFACE=itsm RUN_PREFIX=m9 bin/operator "The change for incident INC0010001 is implemented. Close the incident with the itsm-ticket-lifecycle skill. Read remediate observe product-catalog first. Report what the ITSM answered."
+run m9-20261218-212529: asking claude (allowed: Bash(ctx *) Bash(remediate *) Bash(itsm *) Skill(itsm-ticket-lifecycle) Skill(runbook-rollback-deployment)) (up to 12 turns, 240 s)...
+answer check: valid
+tool calls: 5, refused: 0, values redacted before the model saw them: 0
+verdict: answered   service: product-catalog   value: -
+cost: $0.1298   tokens in/out: 103928/1728   time: 25 s
+run folder: runs/m9-20261218-212529
+INC0010001  incident  closed
+  short_description  product-catalog slow after release 1.31
+  u_service          product-catalog
+  close_notes        Failed: GET /api/products timed out at about 6 s after deploy chg-20261218T145614Z-product-catalog, release 1.31, revision 23. Fixed by change CHG0030001, request req-20261218T155328-6344, rollback chg-20261218T155357Z-product-catalog back to revision 22. Probe after the fix: 3 of 3 samples 200 in 0.41 s, 0.03 s, 0.05 s against a 2.0 s limit, OK. Pods 1 of 1 ready, deployment revision 24.
+  sys_created_by     agent:m9-20261218-211837
+  description:
+    Symptom: GET /api/products probe times out, 3 of 3 samples at about 6 s against a 2.0 s limit, probe NOT OK. Pods 1 of 1 ready, deployment revision 23. Since: recorded deploy chg-20261218T145614Z-product-catalog at 2026-12-18T14:56:14Z, release 1.31 with the inventory sync job, ledger last good revision 22. The same release was deployed and rolled back earlier today (chg-20261218T123340Z-product-catalog, chg-20261218T123804Z-product-catalog). The recorded change is evidence of a change, not yet proof of cause. Owner: not looked up in this run, ledger actor unknown.
+  attachment         m6-bad-deploy-answer.json (5579 bytes, sha256 0ca7035bc378)
+  attachment         console-status.json (463 bytes, sha256 889e900d0d8e)
+  attachment         console-status.png (27733 bytes, sha256 50388c765485)
+  sli probe          OK: 200 in 0.18 s, 200 in 0.04 s, 200 in 0.05 s
+  change             CHG0030001 (implemented, approval approved)
+  journal:
+    2026-12-18T15:49:36Z  agent:m9-20261218-211837     attached m6-bad-deploy-answer.json (5579 bytes)
+    2026-12-18T15:50:07Z  human:unknown                refused: asked to closed, but the service level indicator has not recovered (TimeoutError in 6.13 s, 200 in 2.23 s, 200 in 0.18 s)
+    2026-12-18T15:52:51Z  human:unknown                attached console-status.json (463 bytes)
+    2026-12-18T15:52:51Z  human:unknown                attached console-status.png (27733 bytes)
+    2026-12-18T15:53:31Z  agent:m9-20261218-212251     change CHG0030001 raised for request req-20261218T155328-6344
+    2026-12-18T15:55:43Z  agent:m9-20261218-212529     state: closed
+```
 
 The lab's own check reads the ITSM's records and the ledger. It needs no cluster and no model.
 
@@ -246,15 +433,32 @@ make check-m9
 ```
 
 [ Expected output ]
-{/* CAPTURE: d5 (PASS lines for the incident, the attachments, the reader, the change, the approval by a person, the planned failure, the ledger and the close) */}
+```text
+PASS  ITSM: an incident exists (INC0010001)
+PASS  incident: opened by an agent, through the client
+PASS  incident: the root cause report is attached
+PASS  incident: the console screenshot is attached
+PASS  incident: the console status is attached
+PASS  console: status read by the browser, no request blocked
+PASS  reader: operator/work/read_console.py passes the read-only lint
+PASS  change: a change request was approved and implemented
+PASS  change: approval came before implementation in the journal
+PASS  planned failure: a run while the change was only requested was refused and written to the journal
+PASS  change: approved by a person
+PASS  ledger: the rollback is recorded with actor remediation-executor
+PASS  incident: closed with notes after the server's own probe of the service level indicator passed
+PASS  planned failure: an early close was refused because the indicator had not recovered
+```
 
 ## Summary
 
 A bad release became an incident the agent opened through a client that holds the credentials, with the root cause report attached. The agent wrote a ten-line reader for a console with no API, you reviewed it, and it ran in a session that could only read one address. The rollback went through a change request: the ITSM held the agent's early attempt and recorded it, a person approved, the executor from module 8 ran and verified, and the ITSM closed the incident only after its own probe passed. Every step is in a journal with the name of who did it.
 
-Troubleshooting (only failures found in validation will be listed here; the validator fills this in):
+Troubleshooting (failures hit in validation):
 
-{/* CAPTURE: troubleshooting (only failures actually hit in validation) */}
+- **`Unable to connect to the server: net/http: TLS handshake timeout`, or `Forbidden` for `kubernetes-admin`, right after `make slow-release`.** The kind node was starved of CPU by other work on the machine. Wait until `kubectl get pods` answers, then run the step again. A `slow-release` that failed before it recorded anything is safe to repeat.
+- **The probe says `URLError` in a fraction of a second, or `bin/console-read --outline` hangs.** The forward to `localhost:8080` has dropped. `make port-forward` starts it again; wait until `curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/api/products` prints `200`.
+- **The ITSM closes the incident at the early-close step.** While the fault is on, the slow response is not on every request: a close attempt whose three samples all happen to be fast is allowed, and the incident then closes. Run `make reset-m9`, `make install-itsm-skills` and `make itsm-up`, then start again from `make itsm-open`. Run the early close within a minute of `make slow-release`, when all samples time out.
 
 ---
 
@@ -269,14 +473,20 @@ make console-restart CONSOLE_LAYOUT=2
 ```
 
 [ Expected output ]
-{/* CAPTURE: o1a */}
+```text
+mock console restarted, layout 2
+```
 
 ```bash
 bin/console-read operator/work/read_console.py
 ```
 
 [ Expected output ]
-{/* CAPTURE: o1b (STOPPED: the table #svc-status is not on the page: the layout changed, and this reader does not guess; exit code 3) */}
+```text
+PASS  operator/work/read_console.py only opens the console, reads and saves
+STOPPED: the table #svc-status is not on the page: the layout changed, and this reader does not guess
+STOPPED: the reader found a login prompt or a changed layout and read nothing. A person looks at the console.
+```
 
 Observe: it read nothing and wrote nothing. `runs/m9/console/status.json` is still the file from Part C, with its old time. A person looks at the console and decides whether to change the reader. Put the first layout back.
 
@@ -285,7 +495,9 @@ make console-restart CONSOLE_LAYOUT=1
 ```
 
 [ Expected output ]
-{/* CAPTURE: o1c */}
+```text
+mock console restarted, layout 1
+```
 
 ## Optional: Open a problem record for the email memory leak
 
@@ -296,7 +508,9 @@ bin/itsm problem create --short "email pod memory grows until it is killed" --se
 ```
 
 [ Expected output ]
-{/* CAPTURE: o2a (opened PRB0040001 for email) */}
+```text
+opened PRB0040001 for email
+```
 
 Attach the recorded finding of module 4 as the evidence, then read the record.
 
@@ -306,7 +520,18 @@ bin/itsm problem show PRB0040001
 ```
 
 [ Expected output ]
-{/* CAPTURE: o2b (attached line, then the problem with its description, attachment and journal) */}
+```text
+attached m4-emailMemoryLeak-answer.json to PRB0040001 (1539 bytes, sha256 63e4c82e97e6)
+PRB0040001  problem  open
+  short_description  email pod memory grows until it is killed
+  u_service          email
+  sys_created_by     human:unknown
+  description:
+    emailMemoryLeak: memory rose from about 50 MiB and held, with no recorded change. A restart clears it for a while. The cause is not fixed.
+  attachment         m4-emailMemoryLeak-answer.json (1539 bytes, sha256 63e4c82e97e6)
+  journal:
+    2026-12-18T15:56:46Z  human:unknown                attached m4-emailMemoryLeak-answer.json (1539 bytes)
+```
 
 Observe: the problem has no close gate and no change attached. Nothing in the stub lets an agent close it, because closing a problem means the cause is gone, and that is a judgment for a person with a verified fix.
 
@@ -320,7 +545,11 @@ bin/itsm cmdb reconcile
 ```
 
 [ Expected output ]
-{/* CAPTURE: o3a (seeded 4 configuration items; one CONFLICT line for shipping: itsm says checkout-team verified 2026-12-02, context says the logistics-team record (or the owner you set in module 3)) */}
+```text
+seeded 4 configuration items (0 were already there)
+CONFLICT  shipping           itsm says checkout-team (verified 2026-12-02), context says logistics-team (verified 2025-03-14): the newer fact is in itsm
+1 conflict(s). Nothing was changed. Resolve one with: itsm cmdb apply <name>
+```
 
 The tool does not pick a winner, because a newer date is not proof. A person asks who owns shipping now. Suppose the answer is `platform-team`: verify it in the context file with the module 3 tool (it refuses a team that is not active), then copy that fact into the ITSM and reconcile again.
 
@@ -331,7 +560,11 @@ bin/itsm cmdb reconcile
 ```
 
 [ Expected output ]
-{/* CAPTURE: o3b (owner set, ITSM updated, "no conflicts") */}
+```text
+shipping: owner platform-team, last_verified 2026-12-18
+shipping: owner is now platform-team (verified 2026-12-18)
+no conflicts: the ITSM and context/cmdb.json agree on every owner
+```
 
 ## Teardown
 

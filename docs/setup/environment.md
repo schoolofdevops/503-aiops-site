@@ -154,6 +154,8 @@ duckdb --version
 claude --version || codex --version
 ```
 
+Module 9 installs one more download the first time it needs it: a headless Chromium browser, about 190 MB on disk and about 80 seconds to fetch, through `make browser-setup`. Nothing to do now.
+
 ## Step 3: Create the cluster
 
 `make cluster` runs `kind create cluster --config shop/kind.yaml`. It makes a one-node Kubernetes cluster named `aiops` out of a container. It does nothing if the cluster is already there.
