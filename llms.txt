@@ -48,7 +48,7 @@
 ## M9 · ITSM Integration: ITSM Integration and Consoles Without an API
 
 - [Lesson: ITSM Integration and Consoles Without an API](https://schoolofdevops.github.io/503-aiops-site/docs/m9-itsm-integration/lesson.md)
-- [Lab: ITSM Integration and Consoles Without an API](https://schoolofdevops.github.io/503-aiops-site/docs/m9-itsm-integration/lab.md)
+- [Work a fault through an incident, a change request and a browser-read status](https://schoolofdevops.github.io/503-aiops-site/docs/m9-itsm-integration/lab.md)
 ## M10 · Headless Operators: Headless Operators, Alert Triggers and Subagents
 
 - [Lesson: Headless Operators, Alert Triggers and Subagents](https://schoolofdevops.github.io/503-aiops-site/docs/m10-headless-operators/lesson.md)

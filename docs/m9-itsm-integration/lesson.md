@@ -1,18 +1,84 @@
 # Lesson: ITSM Integration and Consoles Without an API
 
+{/* DRAFT: authored offline on 2026-12-18. Nothing here has run against the cluster, a model or a browser. */}
+
+# ITSM Integration and Consoles Without an API
+
 **Milestone:** A fault runs end to end through tickets, with a browser-read status attached.
 
-:::note[Scaffolded — not yet authored]
+## The job — an audit question that needs a record
 
-This lesson is a scaffold stub for **M9 · ITSM Integration**. `course-authoring` (Slice 2) writes the
-analogy-first concepts and at least one Mermaid diagram here.
+Lena brought the audit finding to the review. "They asked who approved Tuesday's fix. The answer was 'someone in a terminal'. That is not an answer. Every incident needs a ticket, every change needs an approval on record, and the payment provider's status page still has no API, so someone reads it by eye and types it in."
+
+The agent from module 8 can already request a rollback, and a person approves it. That approval lives in a file on a laptop. An auditor cannot read it, and the on-call engineer who joins an hour later cannot see it. Companies keep these decisions in an **ITSM** tool (IT service management: ServiceNow, Jira Service Management, GLPI). This module puts the agent's work into one.
+
+This module needs the shop, the change ledger, the executor and the prepared rollback runbook from module 8. If you skipped it, run `make catch-up-m9` from the `labs/aiops-lab` folder. It rebuilds that starting state and clears earlier module 9 records.
+
+The fault is the bad release of `product-catalog` from module 6, so the gate from module 8 already knows how to roll it back. What is new is everything around the fix: who opened the ticket, what evidence is on it, who approved the change, and what had to be true before it closed.
+
+## Hospital forms — incident, change and problem records
+
+Picture a hospital. A casualty slip is opened when someone arrives hurt: it says what is wrong now and who is treating it. A consent form is signed before an operation: a named person agrees to a named procedure. A case file is opened when the same illness keeps returning: it is about the cause, and it stays open after the patient goes home. The ITSM has the same three forms, and each one limits what an agent may do.
+
+An **incident** is a service that is broken or slow now. The goal is to restore service. An agent may open one, add notes and attach evidence. It may not mark it fixed on its own say-so, and the lab shows why. A **change request** is a proposal to change production, with an approval. Agents may raise one. They may never approve one. A **problem** is the cause behind repeated incidents, such as a memory leak that a restart hides. The goal is to remove the cause, so a problem outlives the incident, and an agent has no business closing it.
+
+Change requests come in three kinds. A **standard** change is pre-approved because it is low risk and well understood, such as a restart from a listed runbook. A **normal** change needs a person to approve it before it runs. An **emergency** change runs first under a shortened approval and is reviewed after. In this module the rollback is a normal change.
+
+A fourth record, the **CMDB** (configuration management database), lists what exists and who owns it. You built a small one in module 3. The ITSM keeps its own copy, and two copies drift. The optional reconcile at the end of the lab finds where.
+
+## Front desk — the thin HTTP client
+
+You would not let a stranger walk into the records room. Visitors go through the front desk. The desk knows who they are, checks what they ask for, and writes down what they take. The **thin client**, `bin/itsm`, is that desk for the agent.
+
+It does four jobs, and the agent can do none of them itself. **Authentication:** it holds the bearer token (a secret string that proves who is calling), and the agent never sees it. **Allowed endpoints:** it calls the incident, change, problem and attachment endpoints and nothing else. **Retries:** it repeats a read three times if the connection drops. It never repeats a write, because a retry can create a second ticket. **Redaction:** every text field and every text attachment passes through the same filter as the agent's tool results, so a secret in a report does not land in the ITSM.
+
+The ITSM stub speaks HTTP in the layout of the ServiceNow Table API: `/api/now/table/incident`, records with numbers such as `INC0010001`, `CHG0030001`, `PRB0040001`. A client written for it needs little change for a real instance. That is one interface with many ITSM tools behind it, which is the point of an adapter. A different ITSM behind the same commands means a new back end in the client, and no change to the agent's skill.
+
+```mermaid
+flowchart LR
+  A[Agent] -->|"itsm incident ..."| H{Pre-tool hook}
+  H -->|allowed command| C[Thin client: token, endpoints, retries, redaction]
+  H -->|refused| X[Refusal logged]
+  C -->|HTTP| I[(ITSM stub: incident, change, problem)]
+  I -->|own rules| R[Refuses early close, unapproved change, agent approval]
+```
+
+Two limits, said plainly. On a laptop the stub trusts an `X-Actor` header, so the actor name is a claim and not a login, and the token file sits next to the agent's files. In production the ITSM authenticates a service account, the account's roles decide what it may do, and the token lives in a vault. Second, the client constrains what the agent can say. The ITSM must still enforce the rules on its own side, because a client is only as reliable as its last edit. The stub does.
+
+## One signature, not two — the change request as the approval
+
+In module 8 a person typed `approve` in a terminal, and the approval was bound to the exact parameters. That was the right control and the wrong place for the record. Now the approval moves into the change request, and the gate's approval follows it.
+
+The flow, step by step. The agent asks the gate for the rollback, with the revision from the change ledger. The gate checks it against the registry. The agent then raises a change request on the incident through the client. The request carries the dry-run text, so the approver reads the commands that would run. A person approves the change in the ITSM. The ITSM refuses an approval from an agent, and it refuses one from the requester, which is **separation of duties**: the person who asks cannot also be the person who allows. Then `bin/itsm change run` asks the ITSM to move the change to `implement`. Only an approved change can move there. After that, and only after that, the bridge records the person's approval in the gate and the executor runs with its own identity and verifies, exactly as in module 8.
+
+The planned failure is the early try. The agent asks for the change to run while it is still `requested`. The ITSM refuses, and it writes the refusal in the change's journal: who tried, when, in which state. No hook and no prompt did that. The record's own state did. Your audit trail now has the attempt as well as the success.
+
+Closing follows the same rule. Closing an incident is a claim that the service works. The ITSM does not take the claim: when asked to close, it runs its own probe of the service level indicator (the SLI, the measurement that says the service is healthy) and refuses if the samples are over the limit. The agent can write "fixed" in its notes. It cannot make the probe pass. A close also needs close notes and needs every change linked to the incident to be finished.
+
+## A window you may look through — a console with no API
+
+Some status exists only on a web page: a vendor's status console, an old monitoring screen. There is no API and no export. The options are to ask a person to read it every time, or to read it with a script. A script is the better answer only when the console needs no login and the reading is a read.
+
+Think of a shop window. You may look in, as often as you like, and write down what you see. You may not open the door. The reader is built the same way. It runs a headless browser (a real browser with no screen) with a fresh, empty profile, so there are no saved logins to leak. It may request one address, with GET only, and anything else is aborted and counted. It stops on a login prompt, on a missing table, or on a row with the wrong number of columns. It does not try another selector. And it keeps a screenshot with a checksum, because a screenshot is evidence that a person can look at.
+
+The agent writes the reader in the lab, with the `read-status-console` skill. It first runs `console-read --outline`, which prints the page's structure after the page's own script has run, so it writes against what is really there. A person reviews the ten lines before they run. A static check refuses a script that clicks, types, evaluates its own scripts, opens files or imports anything else. That check is a review aid. The enforcement is the route guard in the browser session.
+
+A supervised browser tool, where an agent drives a browser while you watch, is flexible and fine for a one-off. It is also different on every run, and you cannot review what it will do beforehand. A scripted reader is the same on every run, was reviewed once and leaves the same evidence each time. For an incident record you want the second. The optional section changes the console's layout and shows the reader stopping. A silent wrong guess would have been worse than no reading.
+
+## When the same flow comes back
+
+The ITSM flow is now the same for a person and for an agent: an incident with evidence, a change with an approval, a close with a measured recovery. In module 10 an alert starts that flow without a person. In module 11 you check the tickets against the audit log and try to break the controls. In module 12 the incident times in the ITSM become the numbers of the return-on-investment page.
+
+You will meet this again in modules 10, 11 and 12.
+
+:::tip[60-second recap]
+
+- An incident restores service, a change request carries an approval, and a problem removes a cause. An agent may open and update the first, raise but never approve the second, and not close the third.
+- The thin client holds the token, calls only listed endpoints, never retries a write and redacts every field. The ITSM enforces its own rules as well.
+- The change request is the approval. The ITSM holds an unapproved change, writes the attempt in its journal, and only an approved change reaches the executor.
+- An incident closes only when the ITSM's own probe of the service level indicator passes.
+- A console with no API is read by a reviewed, read-only script: one address, GET only, stop on a login or a changed layout, screenshot as evidence.
 
 :::
 
-## What you'll learn
-
-- Create and update an incident record with evidence attached, through a thin HTTP client
-- Use a change request as the approval for a remediation
-- Close an incident only after the service level indicator has recovered
-- Read a console that has no API with a scripted, read-only browser session, and keep a screenshot as evidence
-- Explain how incident, problem and change processes limit what an agent may do
+For the lab: you open the incident through the agent, review the reader it writes, approve the change yourself, and watch the ITSM refuse two things: an early close and an early run.

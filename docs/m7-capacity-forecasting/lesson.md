@@ -2,6 +2,8 @@
 
 **Milestone:** The system warns of an exhaustion ahead of time and writes a capacity review.
 
+<Slides src="decks/m7-capacity-forecasting.html" title="M7 — Capacity Forecasting and Scheduled Agent Runs" />
+
 ## The job — what runs out, and when
 
 Lena leads the storefront team. She said: "I do not want to learn on day two of the Meteor Shower Sale that the cart store is full. Tell me now what runs out, and when."
