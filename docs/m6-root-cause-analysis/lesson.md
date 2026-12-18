@@ -6,7 +6,7 @@
 
 ## The job — the cause, with proof
 
-Dev read the triage summary from module 5. It said the checkout to payment call was failing. He asked three things. Was it code, a deploy or the node? Marcus says the team solved this in March, so is that true? And he wants the cause with proof he can open, not a guess.
+Dev read the triage summary from module 5, the first look that says what is broken and who acts. (The **agent** is the headless Claude Code run that reads the shop's data through allowed commands; a **skill** is a short written procedure the agent loads and follows.) It said the checkout to payment call was failing. He asked three things. Was it code, a deploy or the node? Marcus says the team solved this in March, so is that true? And he wants the cause with proof he can open, not a guess.
 
 **Root cause analysis** (RCA) is the work of finding the change or fault that started a problem, as opposed to the services that show it. Triage told Dev where to start. RCA has to say what happened there, and show how you know.
 
@@ -48,9 +48,9 @@ First, **timing proves less than it seems**. A change recorded just before a slo
 
 Think of two maps of a town. One is a road map: it shows which places are connected. The other is a plan of the water pipes: it shows which way the water flows, and what happens downstream if you close one valve. Both draw lines between the same places. Only the second answers "what if".
 
-A call graph is the road map. A **causal graph** is the pipe plan: an arrow from A to B means that changing A changes B. With one, you can ask how much of an anomaly in checkout latency each upstream node explains. The method in the DoWhy library, `gcm.attribute_anomalies`, does this. It learns what normal looks like for every node from past data, then scores how unusual each node's own contribution is in the anomalous sample (Budhathoki and others, ICML 2022).
+A call graph is the road map. A **causal graph** is the pipe plan: an arrow from A to B means that changing A changes B. With one, you can ask how much of an anomaly in checkout latency each upstream **node** (one box in the graph, here a service or a metric) explains. The method in the DoWhy library, `gcm.attribute_anomalies`, does this. It learns what normal looks like for every node from past data, then scores how unusual each node's own contribution is in the anomalous sample (the data from the bad minutes) (Budhathoki and others, ICML 2022).
 
-It needs three things that a call graph does not. The graph must be right, and you write it by hand. The model needs enough normal data to learn each node's behaviour. And every cause must be a node: a cause that is not in the graph is reported as the target node's own unexplained noise. The optional lab shows that on a labelled event, and the Deep Dive shows what happens to the answer with a small sample.
+It needs three things that a call graph does not. The graph must be right, and you write it by hand. The model needs enough normal data to learn each node's behaviour. And every cause must be a node: a cause that is not in the graph is blamed on the **target node**, the one you are explaining, as its own **noise**, the random part the model cannot explain. The optional lab shows that on a labelled event, and the Deep Dive shows what happens to the answer with a small sample.
 
 ## The evidence packet — a claim, a reference and a quote
 
