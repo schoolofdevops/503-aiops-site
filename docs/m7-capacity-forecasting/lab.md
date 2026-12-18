@@ -1,21 +1,19 @@
 # Forecast capacity and schedule an agent review
 
-Lena wants to know what runs out before the sale, and when. In this lab you forecast the cart store's memory from a seeded history, grade the forecast against a simple baseline, and replay the history on an accelerated clock to see when a warning would have fired. Then you schedule the agent to write a capacity review. You trip `valkeyMemoryPressure`, which lowers the cart store's memory limit at once, and read the next review: it has to say the forecast no longer applies.
+Lena wants to know what runs out before the sale, and when. In this lab you forecast the cart store's memory from a seeded history, grade the forecast against a simple baseline, and replay the history on an accelerated clock to see when a warning would have fired. Then you schedule the agent to write a capacity review. You trip `valkeyMemoryPressure`, which lowers the cart store's memory limit within seconds, and read the next review: it has to say the forecast no longer applies.
 
-The **forecast** (`capacity/forecast.py`) fits a classical model, ETS, on the daily peak memory of `valkey-cart` and prints the days until the forecast meets the 20 MiB limit. The **scheduler** (`bin/schedule`) runs a command now and then every N seconds, the way cron would on a real host. The **review** is the agent's answer in the `capacity_review` format, written to a Markdown file.
+The **forecast** (`capacity/forecast.py`) fits a classical model, ETS (error, trend, seasonality: it keeps a level, a slope and a weekly pattern), on the daily peak memory of `valkey-cart` and prints the days until the forecast meets the 20 MiB limit. The **scheduler** (`bin/schedule`) runs a command now and then every N seconds, the way cron (the timer program on a Linux host) would on a real host. The **review** is the agent's answer in the `capacity_review` format, written to a Markdown file.
 
 Milestone: The system warns of an exhaustion ahead of time and writes a capacity review.
 
-Time: about 15 minutes for the core path: the commands take about 6 minutes of machine time on a warm machine (including the wait of about three minutes for the second scheduled run), and the rest is reading the chart and the reviews. Optional sections: about 3 minutes for the PromQL comparison, 3 for the sale scenario, 5 for the zero-shot model, 3 for the hosted run.
+Time: about 23 minutes for the core path (22 core commands). The commands take about 6 minutes of machine time on a warm machine; Part C also has about 4 minutes of waiting (the first scheduled run takes under a minute and the second about three minutes after the fault), and the rest is reading the forecasts, the chart and the reviews. Use the waits: open the chart (`make forecast-chart`) or read `evals/m7-forecast.json` while a run finishes. Optional sections (reading estimates, not measurements): about 3 minutes for the PromQL (Prometheus's query language) comparison, 3 for the sale scenario, 5 for the zero-shot model, 3 for the hosted run.
 
 ## Before you start
 
 - **Environment.** Parts A and B run on the host and need no cluster. Part C needs the kind cluster `aiops` with the shop, the telemetry stack and the agent identities from modules 3 and 4. If you skipped them, `make catch-up-m7` in Part C rebuilds that state; it takes a few minutes.
-- **What this lab adds.** No new pods. It adds the seeded history `data/seed/valkey-memory-daily.parquet`, the `capacity/` folder (forecast, settings, the job and an offline test), three small commands (`capacity`, `schedule`, and the check), one agent surface, one skill and two optional fields in the answer format (`capacity_review`) and the finding format (`forecast`). `make test-m7` runs the offline tests.
+- **What this lab adds.** No new pods. It adds the seeded history `data/seed/valkey-memory-daily.parquet` (a compact column-based data file), the `capacity/` folder (forecast, settings, the job and an offline test), three small commands (`capacity`, `schedule`, and the check), one agent surface, one skill and two optional fields in the answer format (`capacity_review`) and the finding format (`forecast`). `make test-m7` runs the offline tests.
 - **The history is synthetic.** The 63 daily points are generated from a fixed seed so every learner sees the same series. They are not the live store's memory, which is small. A real store's numbers will differ.
-- **Packages.** The forecast runs with `uv`, which installs `statsforecast` 2.1.1 on the first run (about a minute) and then reuses it.
-- **Access.** `localhost` ports 6379 (the cart store), 3000 (Grafana) and 8080 (the shop, which `make fault-valkey` forwards if needed). Two runs call a model through the agent CLI. Eleven review runs in this validation measured $0.07 to $0.16, 7 to 9 turns and 20 to 40 seconds each; the two runs of one pass cost about $0.27. The limits of a run are 12 turns, 240 seconds and $0.75 (set in `bin/operator`). With no `claude` or `codex` command, or no sign-in, read the recorded runs `runs/recorded/m7-normal` and `runs/recorded/m7-limit-changed`; `make check-m7` marks those lines `(recorded run)`.
-- **Sign-in for the agent.** If `make check-agent` fails with `Failed to authenticate`, copy `operator/agent.env.example` to `operator/agent.env` and add the line `ANTHROPIC_API_KEY=<your key>`. That file is a local secret and is in `.gitignore`.
+- **Packages.** The forecast runs with `uv`, which installs `statsforecast` 2.1.1 on the first run (the first install takes longer than later runs, which start in seconds) and then reuses it.
 
 Work from one folder, the `aiops-lab` folder of the labs repository, and stay there. This block moves there and makes `shop` the default namespace. Run it once; `cd` prints nothing.
 
@@ -49,7 +47,7 @@ duckdb -c "SELECT min(ts)::DATE AS first_day, max(ts)::DATE AS last_day, count(*
 └────────────┴────────────┴───────┴───────────┴──────────┘
 ```
 
-Observe: the series climbs from about 8 to just over 20 MiB and stops on the day it reaches the limit.
+Observe: the series climbs from about 8 to just over 20 MiB and stops on the day it reaches the limit. The columns named `first_mib` and `last_mib` are the smallest and the largest value of the 63 days, not the first and last day: the first day is about 8.5 MiB, the smallest value is 8.2, and the last day is also the largest, 20.1.
 
 The settings of the forecast live in one file. Read it; you do not need to edit it. Two values matter now: `as_of_day` says which day is "today" in this story (42 days of history are visible, the other 21 are the future), and `limit_mib` is the limit the forecast measures against.
 
@@ -67,6 +65,8 @@ Filename: `capacity/capacity.json` (excerpt)
   "consecutive": 2
 }
 ```
+
+Predict, then check: the model sees 42 of the 63 days and the store reaches 20 MiB on day 63. How many days from the last visible day will the forecast say it takes? Write down a number before you run it.
 
 Run the forecast. It fits ETS on the first 42 days, forecasts the next 30 with an 80 percent interval, and reports when the forecast meets the limit.
 
@@ -142,6 +142,8 @@ If your table shows something different, write what it shows. A reading that con
 ## Part B: Replay the warning on an accelerated clock
 
 A forecast is only useful if it speaks early enough. The **accelerated clock** replays the history one simulated day per tick: fit on the days so far, forecast, check the rule, move on. The rule is the one in `capacity.json`: raise a finding when the time to exhaustion is 14 days or less on two days in a row. The real forecast code runs on each tick; only the waiting is removed.
+
+Predict, then check: the warning fires when the rule holds on two days in a row. How many days before the store reaches the limit will it speak? Write down a number, then compare it with the warning lead time on the last line.
 
 ```bash
 make replay-clock
@@ -227,6 +229,11 @@ Observe: the grey line should run through the band and meet the limit inside the
 
 ## Part C: Schedule the agent to write the review
 
+Before the first run, read two things you need only in this part.
+
+- **Access.** `localhost` ports 6379 (the cart store), 3000 (Grafana) and 8080 (the shop, which `make fault-valkey` forwards if needed). Two runs call a model through the agent CLI, so they cost money and take a minute or less each. Eleven review runs in this validation measured $0.07 to $0.16, 7 to 9 turns (agent steps) and 20 to 40 seconds each; the two runs of one pass cost about $0.27. The limits of a run are 12 turns, 240 seconds and $0.75 (set in `bin/operator`). With no `claude` or `codex` command, or no sign-in, read the recorded runs `runs/recorded/m7-normal` and `runs/recorded/m7-limit-changed`; `make check-m7` marks those lines `(recorded run)`.
+- **Sign-in for the agent.** If `make check-agent` fails with `Failed to authenticate`, copy `operator/agent.env.example` to `operator/agent.env` and add the line `ANTHROPIC_API_KEY=<your key>`. That file is a local secret and is in `.gitignore`.
+
 The review needs the live limit, so Part C uses the cluster. Bring it to the starting state, and start the port-forward to the cart store. `make catch-up-m7` keeps the shop and telemetry that already run, clears old reviews of module 7 and the installed skill (your forecast, backtest and replay stay), turns `valkeyMemoryPressure` off and forwards `valkey-cart` to `localhost:6379`.
 
 ```bash
@@ -304,7 +311,7 @@ bin/capacity limit
 }
 ```
 
-Observe: `valkey_maxmemory_mib` is 0, which means no limit is set inside valkey, so the limit that counts is the container limit, 20 MiB. Compare `used_memory_mib` with the 16 to 20 MiB of the seeded history: the live store is nearly empty. The review treats the history as a stand-in and says so as an assumption; it does not call the gap a finding.
+Observe: `valkey_maxmemory_mib` is 0, which means no limit is set inside valkey, so the limit that counts is the container limit, 20 MiB. Compare `used_memory_mib` with the 15 to 20 MiB of the last weeks of the seeded history: the live store is nearly empty. The review treats the history as a stand-in and says so as an assumption; it does not call the gap a finding.
 
 Now the scheduler. A real host would use a crontab line like the one in `capacity/schedule.crontab`: every Monday at 06:00, run the review job. `bin/schedule` does the same thing on a clock of seconds, so nothing touches your own crontab. The job is `capacity/review-job.sh`: forecast again from the seeded history, ask the agent for the review, write the review as Markdown.
 
@@ -371,7 +378,9 @@ Observe: the status line says the forecast applies, the date and the days are th
 
 Evidence: the review proves nothing by itself. What proves it is that the numbers in it equal the numbers `make forecast` printed in Part A. Compare them.
 
-Now the planned failure. Trip `valkeyMemoryPressure`. It sets the cart store's memory ceiling just below what it is using, with no eviction, so cart writes fail. The target also places four orders so the cart service applies the change. Some orders may fail; that is the symptom.
+Predict, then check: after the limit moves, what will the next review say? Will it give a new date, or something else? Write down your answer before you read the review.
+
+Now the planned failure. Trip `valkeyMemoryPressure`. It sets the cart store's memory ceiling just below what it is using, with no eviction, so new cart writes can be refused. The target also places four orders so the cart service applies the change. Some orders may fail; that is the symptom.
 
 ```bash
 make fault-valkey
@@ -490,7 +499,7 @@ time to exhaustion by the line: 16.6 days (the seasonal model: see evals/m7-fore
 a line has no weekly cycle and no interval; PromQL: predict_linear(<memory metric>[14d], <seconds ahead>) works the same way
 ```
 
-Observe: a line has no weekly pattern and no interval, so it gives one date and no range. Its date also depends on which weekdays fall in the last 14 days. The PromQL expression is the one printed on the last line; this lab's Prometheus holds only the live shop's few minutes and has no valkey memory metric at all (the collector does not scrape the cart store), so it cannot run it on the seeded history. Here the line says about 16.6 days against the model's 26.3: the straight line follows the last two weeks and the model also uses the weekly pattern. The real crossing, 21 days after the as-of day, is between them.
+Observe: a line has no weekly pattern and no interval, so it gives one date and no range. Its date also depends on which weekdays fall in the last 14 days. The PromQL expression is the one printed on the last line; this lab's Prometheus holds only the live shop's few minutes and has no valkey memory metric at all, so it cannot run it on the seeded history. Here the line says about 16.6 days against the model's 26.3: the straight line follows the last two weeks and the model also uses the weekly pattern. The real crossing, 21 days after the as-of day, is between them.
 
 ## Optional: Model the sale as an assumed traffic scenario
 
@@ -511,7 +520,7 @@ Observe: the first line says it is an assumption. Change `UPLIFT` and run it aga
 
 ## Optional: Run a zero-shot foundation model on the same series
 
-A **time-series foundation model** forecasts a series it has never seen, with no fitting of your own. This section runs one on the same 42 days and prints the same time to exhaustion. It uses Chronos-3 mini (46 million parameters) from the `amazon/chronos-3-mini` model card. It ran in about 15 seconds on an 8 GB laptop with a warm cache, and the first run downloads about 250 MB (`torch` and the model); no GPU is used. Hold it to the same test as ETS: compare its error with the baseline on your own backtest before you trust it.
+A **time-series foundation model** forecasts a series it has never seen, with no fitting of your own. This section runs one on the same 42 days and prints the same time to exhaustion. It uses Chronos-3 mini (46 million parameters) from the `amazon/chronos-3-mini` model card. It ran in about 15 seconds on an 8 GB laptop with a warm cache, and the first run downloads the model (about 93 MB on its model card) plus dependencies such as `torch`, which add more, and took about two minutes here; no GPU is used. Hold it to the same test as ETS: compare its error with the baseline on your own backtest before you trust it.
 
 ```bash
 uv run --no-project --python 3.13 --with "chronos-forecasting>=3" --with torch --with "pandas<3" --with pyarrow --with numpy python capacity/chronos_zero_shot.py
@@ -524,7 +533,7 @@ time to exhaustion 19.7 days (earliest 11.7, latest none within 30)
 compare with: evals/m7-forecast.json. Judge it on the backtest, not on this one date.
 ```
 
-Observe: the point estimate is close to ETS's and to the real crossing at 21 days, and the interval is wider: its latest edge does not reach the limit inside 30 days. One series says nothing about which model is better; that is what your backtest is for. The numbers can differ a little between package versions.
+Observe: Chronos-3 gives a shorter estimate than ETS, 19.7 days against 26.3 days. The real crossing was 21 days after the as-of day, so here Chronos-3 landed closer, but one series proves nothing. The 6.6-day gap matters because you would order capacity for a different date: plan on the later date when the earlier one is right and you are late; plan on the earlier one when the later one is right and you pay for capacity too soon. The interval is also wider: its latest edge does not reach the limit inside 30 days. One series says nothing about which model is better; that is what your backtest is for. The numbers can differ a little between package versions.
 
 ## Optional: Set the review up as a hosted scheduled run on the exported data
 
@@ -583,6 +592,6 @@ bin/fault valkeyMemoryPressure off
 }
 ```
 
-The reviews in `runs/m7/`, the forecast files in `evals/` and the finding stay on purpose: `make check-m7` reads them. `make catch-up-m7` clears them when you start the module again.
+The reviews in `runs/m7/`, the forecast files in `evals/` and the finding stay on purpose: `make check-m7` reads them. `make catch-up-m7` clears only the reviews and the installed skill when you start the module again; `make reset-m7` clears the forecast files too.
 
 You will meet this again in modules 10 and 12.

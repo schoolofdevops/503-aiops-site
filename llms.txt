@@ -52,8 +52,8 @@
 ## M10 · Headless Operators: Headless Operators, Alert Triggers and Subagents
 
 - [Lesson: Headless Operators, Alert Triggers and Subagents](https://schoolofdevops.github.io/503-aiops-site/docs/m10-headless-operators/lesson.md)
-- [Lab: Headless Operators, Alert Triggers and Subagents](https://schoolofdevops.github.io/503-aiops-site/docs/m10-headless-operators/lab.md)
-- [Deep Dive: Headless Operators, Alert Triggers and Subagents](https://schoolofdevops.github.io/503-aiops-site/docs/m10-headless-operators/deep-dive.md)
+- [Start the operator from an alert, bound its runs and package it as a plugin](https://schoolofdevops.github.io/503-aiops-site/docs/m10-headless-operators/lab.md)
+- [Deep Dive: Agents as services](https://schoolofdevops.github.io/503-aiops-site/docs/m10-headless-operators/deep-dive.md)
 ## M11 · Governance and Security: Governance, Security and Model Drift
 
 - [Lesson: Governance, Security and Model Drift](https://schoolofdevops.github.io/503-aiops-site/docs/m11-governance-security-drift/lesson.md)
