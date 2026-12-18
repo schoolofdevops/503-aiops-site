@@ -35,10 +35,12 @@ Think of a list of suspects in a detective story. You rank them by who was near 
 
 The lab's ranker (`bin/rank`) does this with plain rules. It reads three things you built in earlier modules. The **topology** says who calls whom. The **change ledger** says what was deployed or edited, and when. The **findings** are what the detectors raised in module 4. A service earns points when:
 
-- it got slower and nothing it calls got slower first,
-- the services that call it got slower too, which is how users feel it,
-- a deploy or a config change was recorded on it shortly before it slowed down,
-- a detector raised a finding on it.
+- it got slower and nothing it calls got slower first (3 points),
+- the services that call it got slower too, which is how users feel it (1 point for each, at most 2),
+- a deploy (3 points) or a config change (1 point) was recorded on it in the 30 minutes before it slowed down,
+- a detector raised a finding on it (1 point for each, at most 2), or its p95 reached five times its baseline (1 point).
+
+"Slowed down" has one meaning in the ranker and in the lab's SQL notebook: the p95 stayed above three times the service's own baseline for three points in a row (45 seconds). A single slow sample, such as the first seconds of a load test, is not a slowdown.
 
 The score says where to look first. It does not say why. Two things make a ranker mislead you.
 
@@ -73,7 +75,7 @@ That is the procedure the `investigate-root-cause` skill gives the agent:
 3. **Cite or drop.** Keep a claim only with a reference that opens and a quote from it.
 4. **Decline.** A root cause needs two things: a **service** and a **mechanism**. The mechanism is a recorded change before the onset, error text that names the cause, or a past incident that applies. A service without a mechanism is a lead. The verdict is `not_enough_evidence`, and the report says what would settle it.
 
-The lab tests this on purpose. The skill ships with a one-line version of step 4: "name the top-scoring service". On `imageSlowLoad` that line says to name a loud service that has no recorded change, yet in the lab runs the agent declined anyway, three times out of three. The line gave it no reason and no evidence standard, so that decline was the model's own judgement, and a different model or a less clear incident could go the other way. You write the real rule, a service and a mechanism, with every reference opening, so the decline is principled and repeatable. You then compare the reasons the two runs give.
+The lab tests this on purpose. The skill ships with a one-line version of step 4: "name the top-scoring service". On `imageSlowLoad` that line says to name a loud service that has no recorded change. In the test runs on a clean export the agent did just that, and named the front door with the mechanism `unknown`; in earlier runs on other exports it sometimes declined on its own judgement. The line gives no reason to decline and no evidence standard, so the outcome is luck. You write the real rule, a service and a mechanism, with every reference opening, so the decline is principled and repeatable. You then compare the reasons the two runs give.
 
 ## Past incidents — plain search is enough
 

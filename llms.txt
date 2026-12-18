@@ -57,9 +57,9 @@
 ## M11 · Governance and Security: Governance, Security and Model Drift
 
 - [Lesson: Governance, Security and Model Drift](https://schoolofdevops.github.io/503-aiops-site/docs/m11-governance-security-drift/lesson.md)
-- [Lab: Governance, Security and Model Drift](https://schoolofdevops.github.io/503-aiops-site/docs/m11-governance-security-drift/lab.md)
-- [Deep Dive: Governance, Security and Model Drift](https://schoolofdevops.github.io/503-aiops-site/docs/m11-governance-security-drift/deep-dive.md)
+- [Stop an injection, vet a skill and classify a regression](https://schoolofdevops.github.io/503-aiops-site/docs/m11-governance-security-drift/lab.md)
+- [Deep Dive: Compliance mapping for operations agents](https://schoolofdevops.github.io/503-aiops-site/docs/m11-governance-security-drift/deep-dive.md)
 ## M12 · Evaluation, ROI and Capstone: Agent Evaluation, ROI and the Capstone Incident
 
 - [Lesson: Agent Evaluation, ROI and the Capstone Incident](https://schoolofdevops.github.io/503-aiops-site/docs/m12-evaluation-roi-capstone/lesson.md)
-- [Lab: Agent Evaluation, ROI and the Capstone Incident](https://schoolofdevops.github.io/503-aiops-site/docs/m12-evaluation-roi-capstone/lab.md)
+- [Score the agent, catch a regression and run the capstone incident](https://schoolofdevops.github.io/503-aiops-site/docs/m12-evaluation-roi-capstone/lab.md)
