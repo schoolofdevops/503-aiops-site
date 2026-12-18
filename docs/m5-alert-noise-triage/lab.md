@@ -6,7 +6,7 @@ Priya's pager went off 43 times for one payment problem. In this lab you replay 
 
 Milestone: An alert storm becomes two incidents with a triage summary, and the reduction is measured.
 
-Time: about 25 minutes for the core path, on a machine that is not busy. Each of the three replays takes about two minutes: a pod restart, 30 seconds of posts and a 40-second wait for the group timers (`--speed` and `--settle` in `correlate/burst.py`). Optional sections: about 2 minutes for the five grouping runs. Keep is a pointer only: it was not installed on the 5 GiB lab machine, and the course suggests a 16 GB machine for it.
+Time: about 25 minutes for the core path, on a machine that is not busy. Each of the three replays takes about two minutes: a pod restart, 30 seconds of posts and a 40-second wait for the group timers (`--speed` and `--settle` in `correlate/burst.py`). Use that time: open `http://localhost:9093` in a browser while each one runs. Optional sections: about 1 minute to weaken the skill and compare, and about 2 minutes for the five grouping runs. Keep is a pointer only: it was not installed on the 5 GiB lab machine, and the course suggests a 16 GB machine for it.
 
 ## Before you start
 
@@ -94,6 +94,8 @@ The next order returns `200` after a few seconds.
 
 ## Part B: Replay the burst with naive rules
 
+The fault in Part A showed you the symptom on your own cluster. The burst you replay from here is a prepared, labelled recording of a storm of the same kind, so everyone counts the same alerts.
+
 Install Alertmanager and its sink. `make alertmanager` makes two ConfigMaps from `correlate/alertmanager.yml` and `correlate/sink.py`, applies `telemetry/alertmanager.yaml`, restarts the pod and starts port-forwards on 9093 (Alertmanager) and 9094 (the sink).
 
 ```bash
@@ -167,6 +169,8 @@ inhibit_rules:
 
 Predict before you run: 40 distinct alerts, no grouping. How many notifications reach `oncall`? Then replay the burst with the naive rules, in which every symptom alert has severity `page`. `make burst` applies your configuration first (it restarts Alertmanager, so every replay starts empty), posts the alerts the way Prometheus does (every alert that is still firing is sent again every 30 burst seconds) and counts what the sink received. The output lists every notification, 40 lines, one per alert; only the start and the end are shown below. Read the `notifications delivered` line.
 
+While it runs (about two minutes), inspect: open `http://localhost:9093` in a browser and reload it now and then, because the replay restarts Alertmanager first. Watch the alerts arrive on the Alerts page, each one in its own group, because nothing is grouped yet. Nothing to type; the command below is the only thing to run.
+
 ```bash
 make burst RULES=naive
 ```
@@ -209,6 +213,8 @@ Filename: correlate/alertmanager.yml (the edit)
 
 The second change is a **silence**: a record in Alertmanager that mutes alerts matching a label, for a stated time, with a comment. Two of the burst's services, `shipping` and `quote`, were being changed on purpose, which is why they alerted (6 alerts). `SILENCE=shipping,quote` makes the replay create that silence before the first alert. Predict: one grouping edit and one silence, same 40 alerts. How many notifications now? Replay the same naive rules with both changes.
 
+While it runs, inspect `http://localhost:9093` again: this time the alerts gather into a few groups by journey, and the Silences tab shows the silence on `shipping` and `quote` with its comment. Nothing to type.
+
 ```bash
 make burst RULES=naive STAGE=grouped SILENCE=shipping,quote
 ```
@@ -250,6 +256,8 @@ Filename: correlate/rules-burnrate.yaml (excerpt)
 At 14.4 times, a 30-day budget is gone in about two days, and 2 percent of it is spent in one hour: the page level of the Google SRE Workbook for a 99.9 percent objective. Both windows must agree: the long one says the burn is real, the short one says it is still happening. The per-service symptom rules stay, but as `severity: ticket`. The replay evaluates the same test (both windows above 14.4 times the budget) on the two success series in the burst.
 
 Predict: the config already has the grouping edit and the inhibition rule. How many notifications reach `oncall` now? Replay with the burn-rate rules.
+
+While it runs, inspect `http://localhost:9093` once more. Two pages arrive, one per journey, and the symptom alerts behind them go quiet: tick the **Inhibited** filter to see the alerts the pages mute, and **Silenced** for the six from the silence. These are the 30 and the 6 that the table below counts. Nothing to type.
 
 ```bash
 make burst RULES=burnrate SILENCE=shipping,quote
@@ -429,7 +437,21 @@ TODO(you): list the evidence this skill must have before it names a failing call
 TODO(you): list the cases in which the skill must stop and hand the incident to a person instead of naming a failing call. ...
 ```
 
-Open the file and replace each `TODO(you)` paragraph with three to five bullets. Use what Part D showed you: the edge in the incident, the error text, the callee's own alerts, the recorded changes. Then check that the agent signs in. It makes one small call and costs a fraction of a cent.
+Open the file and replace each `TODO(you)` paragraph with three to five bullets. Use what Part D showed you: the edge in the incident, the error text, the callee's own alerts, the recorded changes. A bullet names one thing the agent must have or one case it must stop on. Two examples of what a good bullet looks like (write your own, do not copy these):
+
+Filename: operator/skills-template/triage-incident/SKILL.md (example bullets, one per section)
+
+```markdown
+## Evidence required
+
+- The callee's own alerts: say whether it reports errors or only a drop in requests, because a callee with no errors is not the failing side.
+
+## Hand over when
+
+- No change is recorded for either service and the error text names no address or service: stop, give the owner from `ctx owner`, and list what you did not check.
+```
+
+Then check that the agent signs in. It makes one small call and costs a fraction of a cent.
 
 ```bash
 make check-agent
@@ -497,7 +519,7 @@ jq '{incident, failing_call, injected_in, handover, summary}' $(ls -dt runs/m5-[
 ```
 
 
-Observe: the failing call is `checkout` to `payment`, injected in `checkout`. That is the answer because payment's alert shows no errors, only a drop in requests, so payment is healthy and is not being reached. In validation, a skill whose evidence section held one bullet ("The incident lists a failing service") still reached the same answer, because the Steps section already says it; the evidence and hand-over sections matter most on incidents that are less clear than this one, so write them as if the next incident will be harder.
+Observe: the failing call is `checkout` to `payment`, injected in `checkout`. That is the answer because payment's alert shows no errors, only a drop in requests, so payment is healthy and is not being reached. In validation, a skill whose evidence section held one bullet ("The incident lists a failing service") still reached the same answer, because the Steps section already says it; the evidence and hand-over sections matter most on incidents that are less clear than this one, so write them as if the next incident will be harder. The optional section "Weaken the skill and compare the answers" below reruns this with the weak skill.
 
 Evidence: do not trust the summary. Read what the agent actually did: the order of its tool calls.
 
@@ -539,11 +561,48 @@ Every line should read `PASS`. Your run folder name will differ.
 
 ## Summary
 
-You replayed one burst four ways and counted: 40 alerts became 40 notifications with naive rules, fewer with grouping and a silence, and two pages with burn-rate rules and inhibition. You correlated the alerts into incidents with time, topology and text, saw a broad rule hide the cart incident inside the payment incident, narrowed it, and measured the result. Then you wrote the two sections of a skill that matter, and the agent triaged from an incident and not from raw alerts.
+You replayed one burst three ways and counted: 40 alerts became 40 notifications with naive rules, 5 with grouping and a silence, and 3 (two pages and one ticket) with burn-rate rules and inhibition. You correlated the alerts into incidents with time, topology and text, saw a broad rule hide the cart incident inside the payment incident, narrowed it, and measured the result. Then you wrote the two sections of a skill that matter, and the agent triaged from an incident and not from raw alerts.
+
+The milestone, measured, with the five numbers side by side. These are the values from the validated run, read from the three replays (Part C table) and the two correlator runs (Part D). The burst is fixed, so your counts should match.
+
+| Stage | Alerts fired | Notifications | Incidents created | Incidents missed | Alerts wrongly merged |
+|---|---|---|---|---|---|
+| Naive rules | 40 | 40 | not scored | not scored | not scored |
+| Grouping and a silence | 40 | 5 | not scored | not scored | not scored |
+| Burn-rate pages | 42 | 3 (2 pages, 1 ticket) | not scored | not scored | not scored |
+| Correlator, text test off | 36 used (6 silenced left out) | not scored | 1 | cart | 18 |
+| Correlator, text test on | 36 used (6 silenced left out) | not scored | 2 | none | 0 |
+
+The last row is the result you were after: 40 alerts reach a person as 3 notifications, they sit in two incidents, none is missed and none is merged into the wrong one. The reduction counts only because the last two columns stay at none and 0.
 
 The agent's answer is only as good as the evidence rules in your skill. Module 6 starts from `runs/m5/incidents.json` and asks which of the calls in it is the cause.
 
 ---
+
+## Optional: Weaken the skill and compare the answers
+
+Your two sections are the part of the skill you control. To see what they buy, give the agent a weak version and run the same triage again. About one minute and a few cents.
+
+Edit the installed copy, which is the one the agent reads, so your finished file in `operator/skills-template/` stays as it is. Open `operator/.claude/skills/triage-incident/SKILL.md` and replace the bullets under `## Evidence required` with one line: `The incident lists a failing service`. Do the same under `## Hand over when` with one short line of your choice. Save the file. Edit only; no command.
+
+Run the same triage as in Part E.
+
+```bash
+make triage INCIDENT=inc-1
+```
+
+[ Expected output ]
+```text
+SURFACE=triage RUN_PREFIX=m5 bin/operator "Triage incident inc-1. Use the triage-incident skill."
+run m5-20261218-093820: asking claude (allowed: Bash(ctx *) Bash(incidents *) Skill(triage-incident)) (up to 12 turns, 240 s)...
+answer check: valid
+tool calls: 5, refused: 1, values redacted before the model saw them: 0
+verdict: answered   service: checkout   value: 213.8
+cost: $0.0699   tokens in/out: 92708/1784   time: 21 s
+run folder: runs/m5-20261218-093820
+```
+
+Observe: in validation the weak skill named the same service, `checkout`, for $0.0699 and 21 seconds, so on this clear incident the agent reached the same answer without your sections, because the Steps already say what to do. The cost moved less between skills than between two runs of the same skill ($0.0699 here, $0.0781 for the prepared skill, $0.1576 in Part E). Now read the `handover` line of this run with the `jq` command from Part E and compare it with the one you saw there: that line is where the hand-over rules you wrote show up, and an incident less clear than this one is where the evidence rules decide the answer. Put your skill back with `make install-skill`.
 
 ## Optional: Ask the agent to group the same alerts five times
 

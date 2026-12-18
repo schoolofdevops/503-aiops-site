@@ -4,8 +4,6 @@
 
 <Slides src="decks/m5-alert-noise-triage.html" title="M5 — Alert Noise Reduction and Incident Triage" />
 
-This module needs the topology file `context/topology.json` and the change ledger from module 3, and the agent wrapper and findings idea from module 4. If you skipped them, run `make catch-up-m5` from the `labs/aiops-lab` folder. It rebuilds that starting state.
-
 ## The job — one payment fault, 43 pages
 
 Priya is the on-call lead, the engineer whose phone rings when production breaks. A **page** is that call or push notification. She said: "One payment problem paged me 43 times last quarter: frontend, checkout, cart, all of them. I want one page that tells me where to start."
@@ -13,6 +11,8 @@ Priya is the on-call lead, the engineer whose phone rings when production breaks
 Her pager did what it was told. Every service has rules, and each rule fires on its own symptom. When one call fails, every service near it has a bad minute, so every rule fires. The fault was one. The pages were dozens.
 
 In this module you take a prepared burst of 40 alerts and count what reaches a person. Then you bring it down in four steps: page on what users feel, let Alertmanager group and mute, correlate what is left into incidents, and let the agent triage one incident. To **triage** is to decide what is broken, how bad it is and who acts first. The **agent** is the headless Claude Code run from module 2: it reads data through **tool calls** (commands it is allowed to run), and a **hook**, a small script, checks every call before it runs. Last, you measure what you saved, and what you may have hidden.
+
+This module needs the topology file `context/topology.json` and the change ledger from module 3, and the agent wrapper and findings idea from module 4. If you skipped them, run `make catch-up-m5` from the `labs/aiops-lab` folder. It rebuilds that starting state.
 
 ## Why alert storms happen — one fault, many symptoms
 
@@ -32,11 +32,11 @@ flowchart LR
   PAY --> A4[alert]
 ```
 
-An unrelated fault in the cart at the same time adds its own set. The pager cannot tell the two sets apart, because nothing in a per-service rule says which user problem it belongs to.
+An unrelated cart fault at the same time adds its own set. The pager cannot tell the sets apart, because no per-service rule says which user problem it belongs to.
 
 ## Burn-rate alerts — page on what users feel
 
-Think of a car. You do not want a light for every sensor; you want the fuel gauge, because it answers the one question that matters: will I arrive. Users care about one thing too: does checkout work.
+Think of a car. You do not want a light for every sensor; you want the fuel gauge, which answers the one question that matters: will I arrive. Users ask one thing too: does checkout work.
 
 An **SLO** (service level objective) is a target for that: for example, 99.9 percent of checkout requests succeed over 30 days. The **error budget** is what the target leaves: 0.1 percent of requests may fail. **Burn rate** is how many times faster than allowed you are spending that budget. Burn rate 1 spends it exactly over 30 days. Burn rate 14.4 spends 2 percent of it in one hour.
 
@@ -44,7 +44,7 @@ The Google SRE Workbook recommends paging on a burn rate of 14.4 measured over o
 
 Two things change for the on-call lead. A page now means users are hurt, which is the SRE book's test that every page is actionable. And the per-service symptom rules are not deleted. They become tickets: evidence for whoever investigates, not a reason to wake anyone.
 
-## Alertmanager rules — deduplication, grouping, inhibition, suppression, enrichment
+## Alertmanager rules — deduplication, grouping, inhibition, silence, enrichment
 
 Think of the sorting office of a post room. Letters arrive from everywhere. The room removes copies, puts letters for one address in one bag, holds some back, and sends the rest on. It does not read the letters.
 
@@ -53,7 +53,7 @@ Alertmanager is that room. It applies five plain rules, and none of them needs a
 - **Deduplication.** An alert carries **labels**, name and value pairs such as `service="checkout"` or `severity="page"`, and it is identified by them. Prometheus sends every firing alert again about every minute (the default resend delay), and Alertmanager treats a repeat as the same alert. A group that has not changed is not sent again before `repeat_interval`.
 - **Grouping.** `group_by` names the labels that decide what travels in one notification. `group_wait` holds the first notification for a moment so related alerts can join it. The special value `'...'` groups by every label, which turns grouping off, and the Prometheus docs say that is unlikely to be what you want.
 - **Inhibition.** While one alert fires, it mutes others. In the lab a burn-rate page mutes the symptom alerts of the same user journey (a `journey` label such as `checkout`, the path a user takes), with `equal: [journey]`. The muted alerts are kept, not lost.
-- **Suppression (a silence).** A silence is a record, created at run time, that mutes alerts matching a label for a stated time. It is for planned work, and it carries a comment and a name.
+- **Silence.** A silence is a record, created at run time, that mutes alerts matching a label for a stated time. It is for planned work, and it carries a comment and a name.
 - **Enrichment.** Adding labels before the alert arrives. The lab adds `journey`, so a rule can group on the user's problem and not on the service.
 
 ```mermaid
@@ -67,7 +67,7 @@ flowchart LR
   G --> N[notification]
 ```
 
-One timing detail matters. An inhibiting alert must arrive before the alerts it mutes are sent. The lab's ticket route waits longer (`group_wait: 20s`) than the page route (`5s`) so the page can arrive first. In production the defaults are 30 seconds, 5 minutes and 4 hours, and you set them from how fast your pages should arrive.
+One timing detail matters. An inhibiting alert must arrive before the alerts it mutes are sent. The lab's ticket route waits longer (`group_wait: 20s`) than the page route (`5s`) so the page can arrive first. In production the defaults are 30 seconds, 5 minutes and 4 hours; set them from how fast pages should arrive.
 
 ## Correlation — time, topology and text into incidents
 
@@ -79,11 +79,13 @@ Correlation does the same with alerts. Two alerts link when all three hold:
 2. **Topology.** Their services are the same, or one call apart, in the call graph you built in module 3. An alert on payment and an alert on checkout belong together because checkout calls payment.
 3. **Text.** They share words of their operation or error text, for example the same failed address.
 
-A chain of links is one incident. The lab shows what happens when you drop a test. With time and topology alone, checkout calls cart, and the frontend calls both, so the cart problem is one hop from the payment problem and the two merge into one incident. The cart outage is still in the list of alerts, but nobody looks for it inside the payment incident. The fix is the third test. Narrowing the rule brings the second incident back.
+A chain of links is one incident. The lab shows what happens when you drop a test. With time and topology alone, checkout calls cart, and the frontend calls both, so the cart problem is one hop from the payment problem and the two merge into one incident. The cart outage is still in the alert list, but nobody looks for it inside the payment incident. The fix is the third test. Narrowing the rule brings the second incident back.
 
 Grouping by a label, as Alertmanager does, needs someone to maintain the label. Correlation by topology follows the system as it changes. That is why you keep both: labels for routing, topology for incidents.
 
 ## Measuring noise reduction — five numbers
+
+Think of a spam filter. An inbox cut from 40 mails to 3 looks clean until a bank notice sits in the spam folder.
 
 A drop from 40 to 2 looks good. It is only good if nothing real was lost. Report five numbers together:
 
