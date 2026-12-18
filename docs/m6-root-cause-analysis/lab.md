@@ -1,23 +1,19 @@
 # Investigate a root cause with evidence
 
-{/* DRAFT: command blocks are final; every CAPTURE marker is replaced by a real [ Expected output ] block when the lab is run live. */}
-
-# Investigate a root cause with evidence
-
 Dev asked for the cause with proof, not a guess. In this lab you trip a bad deploy and export the window. You rank the candidates, then join the export, the change ledger and the past incidents in a SQL notebook. After that the agent investigates the same window and reports a root cause. You open its evidence and check that it supports what the agent claims. Last, you make it decline on a fault where the evidence is thin, and have it find an old postmortem on a replayed incident.
 
 The **ranker** (`bin/rank`) scores the services that got slower. The **SQL notebook** (`bin/notebook`) is a file of saved queries over DuckDB; each result you run is saved as a piece of evidence with a name, for example `q:bad-deploy/change-before-onset`. A **reference** like that is what the agent puts next to every claim, and `bin/evidence` opens it.
 
 Milestone: The agent produces a root cause report with evidence that resolves, and declines when it should.
 
-Time: about 25 minutes for the core path, on a machine that is not busy. Two short waits (about two minutes each, after `make load` and after `make bad-deploy`) are in the plan: read the section under each. Optional sections: about 3 minutes for history off, 6 for the causal model (the first run installs packages), 4 for the labelled cases, 2 for the postmortem draft.
+Time: about 25 minutes for the core path, on a machine that is not busy. Two short waits (about two minutes after `make load`, about three after `make slow-release`) are in the plan: read the section under each. Optional sections: about 3 minutes for history off, 6 for the causal model (the first run installs packages), 4 for the labelled cases, 2 for the postmortem draft.
 
 ## Before you start
 
 - **Environment.** The kind cluster `aiops` exists, the shop and the telemetry stack run, and you have the files of modules 3 and 5: `context/topology.json`, `context/changes.jsonl`, `runs/m5/incidents.json` and `evals/m5-noise.json`. If you skipped module 3, 4 or 5, run `make catch-up-m6` from the folder below. It rebuilds that starting state without a model, from the supplied alerts, and keeps your own module 5 results if you have them.
 - **What this lab adds.** No new pods. It adds a load profile that also fetches a product image, a `LATENCY=1` option on `make export-window`, five small commands (`rank`, `notebook`, `evidence`, `postmortems`, and the check), ten past postmortems in `context/history/`, and two agent skills. `make test-m6` runs their offline tests.
 - **The history is prepared data.** The ten postmortems in `context/history/` are written for this course. One of them, from March, is about a wrong payment address.
-- **Access.** `localhost` ports 3000 and 8080. Four runs call a model through the agent CLI. A run is limited to 12 turns, 240 seconds and $0.75 (set in `bin/operator`), and the cost line printed at the end of each run is your measured cost. {/* CAPTURE: usage-ranges (measured cost, tokens and time of an investigate run: ranges over the live passes) */} With no `claude` or `codex` command, or no sign-in, read the recorded runs instead: `runs/recorded/m6-bad-deploy`, `m6-image-slow` and `m6-payment-replay`. The lab still passes and each agent line of `make check-m6` ends with `(recorded run)`.
+- **Access.** `localhost` ports 3000 and 8080. Four runs call a model through the agent CLI. A run is limited to 16 turns, 240 seconds and $0.75 (set in `bin/operator`), and the cost line printed at the end of each run is your measured cost. In test runs an investigation cost $0.14 to $0.31 and took 30 to 70 seconds; the slow-image run with a one-line section needed more than 12 turns, which is why the limit is 16. With no `claude` or `codex` command, or no sign-in, read the recorded runs instead: `runs/recorded/m6-bad-deploy`, `m6-image-slow` and `m6-payment-replay`. The lab still passes and each agent line of `make check-m6` ends with `(recorded run)`.
 - **Sign-in for the agent.** If `make check-agent` below fails with `Failed to authenticate`, copy `operator/agent.env.example` to `operator/agent.env` and add the line `ANTHROPIC_API_KEY=<your key>`. That file is a local secret and is in `.gitignore`.
 
 Work from one folder, the `aiops-lab` folder of the labs repository, and stay there. This block moves there and makes `shop` the default namespace. Run it once; `cd` prints nothing.
@@ -28,11 +24,15 @@ kubectl config use-context kind-aiops
 kubectl config set-context --current --namespace=shop
 ```
 
-{/* CAPTURE: A0 */}
+[ Expected output ]
+```text
+Switched to context "kind-aiops".
+Context "kind-aiops" modified.
+```
 
 ## Part A: Trip the bad deploy and export the evidence
 
-The bad deploy is the one you recorded in module 3: it lowers the CPU limit of `currency` to `10m`, one hundredth of a CPU, through the change ledger. Nothing fails. Currency just answers slowly, and everything that waits on it slows down too. That is the pattern of this module: the service users complain about is not the one that has the problem.
+The bad deploy is a new release of `product-catalog`, recorded through the change ledger as in module 3. The release holds a lock on its database table, so product lookups wait for it. In this lab the release is simulated: `make slow-release` rolls out a new revision and turns on the shop's `productCatalogLockContention` switch, which is what the release's lock does. Product-catalog answers slowly, and everything that waits on it slows down too. That is the pattern of this module: the service users complain about is not the one that has the problem.
 
 Start the port-forwards and the steady load. The load profile now also fetches a product image, which Part D needs. Run the block; it returns at once and the load keeps running in the background.
 
@@ -41,47 +41,94 @@ make port-forward grafana
 make load
 ```
 
-{/* CAPTURE: A1 */}
-
-Let it run for two minutes. That gives the export a baseline: the first third of the window is the shop behaving normally. While you wait, read what the ranker uses (from the header of `bin/rank`): the 95th percentile of server span time per service, from the export; who calls whom, from `context/topology.json`; and the recorded changes, from `context/changes.jsonl`. A service is slower when its p95 passes three times its own baseline.
-
-Predict: which service will the ranker put first, and which one will the users complain about? Trip the bad deploy. It takes about 25 seconds, waits for the rollout and writes one line to the ledger.
-
-```bash
-make bad-deploy
+[ Expected output ]
+```text
+port-forward started on localhost:8080
+grafana started on localhost:3000
+load started, log in runs/load.log
 ```
 
-{/* CAPTURE: A2 */}
+Let it run for two minutes. That gives the export a baseline: the first third of the window is the shop behaving normally. While you wait, read what the ranker uses (from the header of `bin/rank`): the 95th percentile of span time per service, from the export; who calls whom, from `context/topology.json`; and the recorded changes, from `context/changes.jsonl`. A service is slower when its p95 passes three times its own baseline.
 
-Wait two more minutes with the load running, so the window holds the slowdown. Then export it. `LATENCY=1` adds the `p95_ms` series to the export; the name `bad-deploy` is what the references will carry. The export covers the last six minutes.
+Predict: which service will the ranker put first, and which one will the users complain about? Trip the bad deploy. It takes about 10 seconds, waits for the rollout and writes one line to the ledger.
+
+```bash
+make slow-release
+```
+
+[ Expected output ]
+```text
+bin/change run product-catalog deploy "product-catalog: release 1.31 with the inventory sync job (the bad deploy)" -- sh -c 'kubectl set env deployment/product-catalog -n shop RELEASE=1.31 && bin/fault productCatalogLockContention on'
+deployment.apps/product-catalog env updated
+2026-12-18T09:23:26Z fault productCatalogLockContention on applied
+Waiting for deployment "product-catalog" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "product-catalog" rollout to finish: 1 old replicas are pending termination...
+deployment "product-catalog" successfully rolled out
+recorded in context/changes.jsonl: product-catalog deploy, last good revision 14, new revision 15
+```
+
+Wait three more minutes with the load running, so the window holds the slowdown: the span metrics reach Prometheus a minute or more after the requests, later on a busy machine. Then export it. `LATENCY=1` adds the `p95_ms` series to the export, the 95th percentile of the time each service spends in the requests it serves and the calls it makes; the name `bad-deploy` is what the references will carry. The export covers the last six minutes.
 
 ```bash
 make export-window MINUTES=6 NAME=bad-deploy LATENCY=1
 ```
 
-{/* CAPTURE: A3 */}
-
-The evidence is saved, so fix the fault. This rolls currency back to the last good revision the ledger holds, and records the rollback too.
-
-```bash
-make undo-bad-deploy
+[ Expected output ]
+```text
+note: logs, 5000 lines: 500
+window 09:20:40Z to 09:26:40Z
+wrote data/exports/bad-deploy: 507 metric rows, 1500 log rows
 ```
 
-{/* CAPTURE: A4 */}
+A `note: logs` line means the log store refused the first, larger request (here with HTTP 500) and the export took 1500 log lines instead. The `p95_ms` series do not depend on it. Your row counts will differ.
+
+The evidence is saved, so fix the fault. This turns the lock off, rolls product-catalog back to the last good revision the ledger holds, and records the rollback too.
+
+```bash
+make undo-slow-release
+```
+
+[ Expected output ]
+```text
+bin/change run product-catalog rollback "product-catalog: back to the last good revision" -- sh -c 'bin/fault productCatalogLockContention off && kubectl rollout undo deployment/product-catalog -n shop --to-revision=$(bin/change last-good product-catalog)'
+2026-12-18T09:27:03Z fault productCatalogLockContention off applied
+deployment.apps/product-catalog rolled back
+Waiting for deployment spec update to be observed...
+Waiting for deployment spec update to be observed...
+Waiting for deployment "product-catalog" rollout to finish: 0 out of 1 new replicas have been updated...
+Waiting for deployment "product-catalog" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "product-catalog" rollout to finish: 1 old replicas are pending termination...
+deployment "product-catalog" successfully rolled out
+recorded in context/changes.jsonl: product-catalog rollback from revision 15, new revision 16
+```
 
 ## Part B: Rank the candidates and join the evidence in SQL
 
 A **root cause candidate** is a service that could hold the cause. Run the ranker on the export. The table lists every service that got slower, in order of its score, and the lines below it say why each service got the points it did.
 
-Predict: does checkout rank above or below currency? Checkout is the service with the loudest symptom.
+Predict: does checkout rank above or below product-catalog? Checkout is the service with the loudest symptom.
 
 ```bash
 make rank
 ```
 
-{/* CAPTURE: B1 */}
+[ Expected output ]
+```text
+rank:bad-deploy   (8 services with latency, 4 slower than 3 times their baseline, saved in runs/m6/evidence/rank.bad-deploy.json)
 
-Observe: `origin` is `yes` for a service when no service it calls got slower first. A service that only waits on a slower one gets no points for that. `change_before_onset` shows a recorded change on the service in the 30 minutes before it got slower. The score says where to look first. It is not a verdict: nothing here shows that the change caused the slowdown. Evidence for this step: the saved record `rank:bad-deploy`.
+service          p95_ms            ratio  onset_utc  origin  change_before_onset  score
+product-catalog  61.5 -> 16384.0   266.6  09:24:10   yes     deploy, 48 s before  8
+shipping         30.2 -> 974.4     32.3   09:24:55   yes     -                    5
+frontend-proxy   396.6 -> 14506.7  36.6   09:24:10   yes     -                    4
+checkout         199.5 -> 716.8    3.6    09:25:10   no      -                    0
+
+product-catalog: no service it calls got slower first; callers also slower: checkout; deploy recorded 48 s before the onset
+shipping: no service it calls got slower first; callers also slower: checkout
+frontend-proxy: no service it calls got slower first
+checkout: waits on product-catalog, shipping, which got slower no later than it did
+```
+
+Observe: `origin` is `yes` for a service when no service it calls got slower first. A service that only waits on a slower one gets no points for that. `change_before_onset` shows a recorded change on the service in the 30 minutes before it got slower. The score says where to look first. It is not a verdict: nothing here shows that the change caused the slowdown. Other rows can appear as `origin` with no change, such as `shipping` or `frontend-proxy` in this run, when their own spans got slower on a busy machine. Evidence for this step: the saved record `rank:bad-deploy`.
 
 The notebook is `rca/queries.sql`, three named queries over three tables: `metrics` (the export), `changes` (the ledger) and `history` (the ten past postmortems). Read this excerpt of the second query; the file is already supplied.
 
@@ -101,17 +148,32 @@ ORDER BY seconds_to_onset
 bin/notebook run anomaly-timeline
 ```
 
-{/* CAPTURE: B2 */}
+[ Expected output ]
+```text
+q:bad-deploy/anomaly-timeline   (4 rows, saved in runs/m6/evidence/q.bad-deploy.anomaly-timeline.json)
+
+service          base_ms  peak_ms  ratio  onset_utc
+frontend-proxy   394.4    14506.7  36.8   09:24:10
+product-catalog  61.2     16384.0  267.7  09:24:10
+shipping         30.1     974.4    32.3   09:24:55
+checkout         196.4    716.8    3.6    09:25:10
+```
 
 Observe: the order of `onset_utc`. Callers get slower after the service they wait on, so the first row is where the slowdown began. Run the join.
 
-Predict: how many seconds between the deploy and the onset of currency?
+Predict: how many seconds between the deploy and the onset of product-catalog?
 
 ```bash
 bin/notebook run change-before-onset
 ```
 
-{/* CAPTURE: B3 */}
+[ Expected output ]
+```text
+q:bad-deploy/change-before-onset   (1 rows, saved in runs/m6/evidence/q.bad-deploy.change-before-onset.json)
+
+change_id                             service          kind    summary                                                                     last_good_revision  changed_utc  onset_utc  seconds_to_onset
+chg-20261218T092322Z-product-catalog  product-catalog  deploy  product-catalog: release 1.31 with the inventory sync job (the bad deploy)  14                  09:23:22     09:24:10   48.0
+```
 
 Observe: one row, the deploy you recorded in Part A, and `seconds_to_onset`. It is the time between the ledger entry and the first slow point, so it depends on the 15-second step of the export. Now join the changes with the past incidents.
 
@@ -119,9 +181,16 @@ Observe: one row, the deploy you recorded in Part A, and `seconds_to_onset`. It 
 bin/notebook run similar-past-incidents
 ```
 
-{/* CAPTURE: B4 */}
+[ Expected output ]
+```text
+q:bad-deploy/similar-past-incidents   (2 rows, saved in runs/m6/evidence/q.bad-deploy.similar-past-incidents.json)
 
-Observe: the first row is a past incident on currency with the same kind of change. Read its `cause` before you decide it applies: the old release was a code change, and yours lowered a limit. The query finds a candidate; the person (or the agent) judges. Each query you ran saved its result under `runs/m6/evidence/`.
+change_id                             service          kind    past_incident                     date        title                                                              mechanism  cause                                                                                                     same_service  same_kind
+chg-20261218T092322Z-product-catalog  product-catalog  deploy  pm-2026-07-15-product-catalog-db  2026-07-15  Product catalog ran out of database connections after a scale-out  capacity   Scaling product-catalog from 1 to 3 replicas tripled the connections to the database, above its limit.    True          False
+chg-20261218T092322Z-product-catalog  product-catalog  deploy  pm-2026-02-03-currency-release    2026-02-03  Currency p95 rose from 4 ms to 90 ms after release 1.12            deploy     Release 1.12 rebuilt the exchange-rate table on every call (a code change). CPU use of currency tripled.  False         True
+```
+
+Observe: the first row is a past incident on product-catalog (`same_service` is true), and the second is a past deploy on another service (`same_kind` is true). Read each `cause` before you decide it applies: the old product-catalog incident was a scale-out that ran out of database connections, with its own error text, and the old release was a code change in currency. The query finds a candidate; the person (or the agent) judges. Each query you ran saved its result under `runs/m6/evidence/`.
 
 ## Part C: Run the agent and check its evidence
 
@@ -131,7 +200,15 @@ The agent has the same tools, in read-only form: `rank`, `notebook`, `postmortem
 make check-agent install-rca-skills
 ```
 
-{/* CAPTURE: C1 */}
+[ Expected output ]
+```text
+asking claude for one small JSON reply (up to 90 s)...
+PASS  claude answered with valid JSON: {"ok": true}
+bin/install-skill investigate-root-cause 
+installed operator/.claude/skills/investigate-root-cause/SKILL.md (26 lines, 3 sections)
+bin/install-skill find-similar-incidents 
+installed operator/.claude/skills/find-similar-incidents/SKILL.md (20 lines, 2 sections)
+```
 
 Predict: which service and which mechanism will the agent name, and which saved query will it cite for the mechanism? Run it on the export.
 
@@ -139,7 +216,16 @@ Predict: which service and which mechanism will the agent name, and which saved 
 make investigate WINDOW=bad-deploy
 ```
 
-{/* CAPTURE: C2 */}
+[ Expected output ]
+```text
+RCA_EXPORT=data/exports/bad-deploy SURFACE=rca RUN_PREFIX=m6 bin/operator "Investigate the slowdown in the export bad-deploy. Use the investigate-root-cause skill."
+run m6-20261218-145855: asking claude (allowed: Bash(ctx *) Bash(incidents *) Bash(postmortems *) Bash(rank *) Bash(notebook *) Bash(evidence *) Skill(investigate-root-cause) Skill(find-similar-incidents)) (up to 16 turns, 240 s)...
+answer check: valid
+tool calls: 17, refused: 1, values redacted before the model saw them: 0
+verdict: answered   service: product-catalog   value: 266.6
+cost: $0.2563   tokens in/out: 214192/4306   time: 46 s
+run folder: runs/m6-20261218-145855
+```
 
 Observe: `verdict` and `service` on the summary lines; your cost, tokens and time will differ. Read the whole report, claim by claim. Next to each claim, `bin/evidence` says whether the reference opens and whether the claim's quote is in the record.
 
@@ -147,7 +233,30 @@ Observe: `verdict` and `service` on the summary lines; your cost, tokens and tim
 bin/evidence report
 ```
 
-{/* CAPTURE: C3 */}
+[ Expected output ]
+```text
+runs/m6-20261218-145855   verdict: answered   19 tool calls, $0.2563
+root cause: product-catalog, mechanism deploy, change chg-20261218T092322Z-product-catalog
+summary: Users saw product-catalog p95 go from 61.5 ms to 16384 ms (a 266.6x rise) starting at 09:24:10, and frontend-proxy and checkout slowed with it. The likely cause is product-catalog release 1.31 (chg-20261218T092322Z-product-catalog, revision 14 to 15), recorded 48 s before the onset with nothing it calls slowing first; a rollback to the last good revision followed at 09:27:03. I did not check logs or traces, I did not confirm recovery after the rollback, and I did not explain why shipping slowed (32.3x at 09:24:55 with no recorded change).
+
+claims:
+  1. product-catalog has the highest ranker score (8): it slowed 266.6x, nothing it calls got slower first, and a deploy was recorded 48 s before the onset.
+     evidence rank:bad-deploy, quote 'deploy recorded 48 s before the onset': opens, and the quote is in the record
+  2. The recorded change before the onset is the product-catalog release 1.31 deploy at 09:23:22, onset 09:24:10, last good revision 14.
+     evidence q:bad-deploy/change-before-onset, quote 'release 1.31 with the inventory sync job (the bad deploy)': opens, and the quote is in the record
+  3. The change ledger entry gives the deploy revisions: last good 14, new 15.
+     evidence chg-20261218T092322Z-product-catalog, quote '"last_good_revision": "14"': opens, and the quote is in the record
+  4. product-catalog and frontend-proxy crossed the threshold at the same moment (09:24:10). Shipping followed at 09:24:55 and checkout at 09:25:10.
+     evidence q:bad-deploy/anomaly-timeline, quote 'product-catalog  61.2     16384.0  267.7  09:24:10': opens, and the quote is in the record
+  5. Checkout scored 0 because it waits on product-catalog and shipping, which slowed first. That makes it a downstream symptom.
+     evidence rank:bad-deploy, quote 'waits on product-catalog, shipping, which got slower no later than it did': opens, and the quote is in the record
+
+similar incidents:
+  pm-2026-07-15-product-catalog-db applies: no. Same service, but the cause was a scale-out with errors 'pq: sorry, too many clients already'. Here the change is a deploy and only latency was seen, with no DB-connection error text.
+  pm-2026-02-03-currency-release applies: no. The signals look alike (a deploy 'in the ledger 40 seconds before the rise', then callers slowing), but it was a different service (currency) and code, so that cause cannot exist here.
+
+what would settle it: storefront-team (product-catalog owner) should confirm that latency recovered after the 09:27:03 rollback and review release 1.31's inventory sync job. Shipping's 32x slowdown, which had no recorded change, needs its own check of shipping traces and logs.
+```
 
 A claim holds up only when its reference opens and its quote, a few words copied from the record, is in it. Open the first claim and read the record it points to.
 
@@ -155,7 +264,21 @@ A claim holds up only when its reference opens and its quote, a few words copied
 bin/evidence claim 1
 ```
 
-{/* CAPTURE: C4 */}
+[ Expected output ]
+```text
+claim 1: product-catalog has the highest ranker score (8): it slowed 266.6x, nothing it calls got slower first, and a deploy was recorded 48 s before the onset.
+quote: 'deploy recorded 48 s before the onset'
+
+rank:bad-deploy   export bad-deploy
+
+service          ratio  onset_utc  origin  score  why
+product-catalog  266.6  09:24:10   True    8      no service it calls got slower first; callers also slower: checkout; deploy recorded 48 s before the onset
+shipping         32.3   09:24:55   True    5      no service it calls got slower first; callers also slower: checkout
+frontend-proxy   36.6   09:24:10   True    4      no service it calls got slower first
+checkout         3.6    09:25:10   False   0      waits on product-catalog, shipping, which got slower no later than it did
+
+the agent's quote: opens, and the quote is in the record
+```
 
 Open the second one, the same way.
 
@@ -163,36 +286,62 @@ Open the second one, the same way.
 bin/evidence claim 2
 ```
 
-{/* CAPTURE: C5 */}
+[ Expected output ]
+```text
+claim 2: The recorded change before the onset is the product-catalog release 1.31 deploy at 09:23:22, onset 09:24:10, last good revision 14.
+quote: 'release 1.31 with the inventory sync job (the bad deploy)'
+
+q:bad-deploy/change-before-onset   export bad-deploy, ran 2026-12-18T09:29:08Z, 1 rows
+
+query:
+  -- Join: for every service that got slower, the recorded changes to that service in the 30 minutes before its onset. WITH p AS ( SELECT service, ts, value, ntile(3) OVER (PARTITION BY service ORDER BY ts) AS third FROM metrics WHERE metric = 'p95_ms' AND isfinite(value)), base AS (SELECT service, median(value) AS base_ms FROM p WHERE third = 1 GROUP BY service), onset AS (SELECT p.service, min(p.ts) AS onset FROM p JOIN base b USING (service) WHERE p.value > 3 * b.base_ms GROUP BY p.service) SELECT c.id AS change_id, c.service, c.kind, c.summary, c.last_good_revision, strftime(c.ts AT TIME ZONE 'UTC', '%H:%M:%S') AS changed_utc, strftime(o.onset AT TIME ZONE 'UTC', '%H:%M:%S') AS onset_utc, round(epoch(o.onset) - epoch(c.ts)) AS seconds_to_onset FROM changes c JOIN onset o ON o.service = c.service WHERE c.ts <= o.onset AND c.ts >= o.onset - INTERVAL 30 MINUTE ORDER BY seconds_to_onset
+
+change_id                             service          kind    summary                                                                     last_good_revision  changed_utc  onset_utc  seconds_to_onset
+chg-20261218T092322Z-product-catalog  product-catalog  deploy  product-catalog: release 1.31 with the inventory sync job (the bad deploy)  14                  09:23:22     09:24:10   48.0
+
+the agent's quote: opens, and the quote is in the record
+```
 
 The report is saved as `answer.json` in the run folder, next to the tool calls and the evidence the run saved. It has a few fields worth knowing. `root_cause` holds the service and the mechanism (one of deploy, config, code, capacity, dependency, node or `unknown`), and `handover` says who takes the incident, or what evidence would settle it. `similar_incidents` lists the past incidents the agent compared, and an empty list is a valid result.
 
 Evidence for the report: the last line of each output, `the agent's quote: opens, and the quote is in the record`. A claim whose reference does not open, or whose quote is not in the record, is a claim you drop. Now challenge one claim. Decide whether claim 2 supports what the agent says, and record the decision with your reason in your own words. `supported` or `not-supported` is your call.
 
 ```bash
-bin/evidence challenge 2 supported "the ledger entry is on currency, before the onset"
+bin/evidence challenge 2 supported "the ledger entry is on product-catalog, before the onset"
 ```
 
-{/* CAPTURE: C6 */}
+[ Expected output ]
+```text
+recorded in evals/m6-challenges.json: claim 2 of m6-20261218-145855 supported (quote check: found)
+```
 
 ## Part D: Make the agent decline
 
-`imageSlowLoad` makes the product images take five seconds. Unlike the bad deploy, no change is recorded, and the slow service is not in the call graph from module 3. Trip it and time one image. The load that is already running keeps fetching images, so the export will hold both the normal part and the slow part.
+`imageSlowLoad` makes the product images take five seconds. The shop's page asks the flag service for the delay and sends it with each image request in the header `x-envoy-fault-delay-request`, and the front door, `frontend-proxy`, holds the request that long. The load from Part A does the same. Unlike the bad deploy, no change is recorded, and no service in the call graph from module 3 has a fault of its own. Trip it, ask the flag service for the delay as the page does, and time one image with that header. The load keeps fetching images, so the export will hold both the normal part and the slow part.
 
 ```bash
 bin/fault imageSlowLoad 5sec
-curl -s -o /dev/null -w '%{time_total} s\n' localhost:8080/images/products/StarsenseExplorer.jpg
+delay=$(curl -s localhost:8080/flagservice/flagd.evaluation.v1.Service/ResolveInt -H 'content-type: application/json' -d '{"flagKey":"imageSlowLoad"}' | jq -r .value)
+curl -s -o /dev/null -w "delay $delay ms: %{time_total} s\n" -H "x-envoy-fault-delay-request: $delay" localhost:8080/images/products/StarsenseExplorer.jpg
 ```
 
-{/* CAPTURE: D1 */}
+[ Expected output ]
+```text
+2026-12-18T09:33:12Z fault imageSlowLoad 5sec applied
+delay 5000 ms: 5.039121 s
+```
 
-Wait about two minutes so the window holds the slowdown, then export it. The export covers eight minutes: the first part is normal, with currency already rolled back.
+Wait about two minutes so the window holds the slowdown, then export it. The export covers five minutes: the first part is normal, with product-catalog already rolled back.
 
 ```bash
-make export-window MINUTES=8 NAME=image-slow LATENCY=1
+make export-window MINUTES=5 NAME=image-slow LATENCY=1
 ```
 
-{/* CAPTURE: D2 */}
+[ Expected output ]
+```text
+window 09:30:48Z to 09:35:48Z
+wrote data/exports/image-slow: 346 metric rows, 46 log rows
+```
 
 Predict: which service does the ranker put first now? Run it.
 
@@ -200,9 +349,17 @@ Predict: which service does the ranker put first now? Run it.
 make rank
 ```
 
-{/* CAPTURE: D3 */}
+[ Expected output ]
+```text
+rank:image-slow   (8 services with latency, 1 slower than 3 times their baseline, saved in runs/m6/evidence/rank.image-slow.json)
 
-Observe: the first row. A loud neighbour such as `frontend-proxy`, which every image request crosses, can rank first. A service whose neighbours are not slower gets the points for `origin`, and the service that holds the fault, `image-provider`, is not in the topology at all, so nothing connects it to a caller. No change is recorded for any of them. The ranker has a location, and no mechanism.
+service         p95_ms           ratio  onset_utc  origin  change_before_onset  score
+frontend-proxy  389.2 -> 7987.2  20.5   09:33:33   yes     -                    4
+
+frontend-proxy: no service it calls got slower first
+```
+
+Observe: the first row. `frontend-proxy`, which every image request crosses, ranks first: the delay is added there, and nothing it calls got slower, so it gets the points for `origin`. No change is recorded for it. The ranker has a location, and no mechanism.
 
 Run the agent with the `Cite or decline` section as it was installed: one line that says to name the top-scoring service.
 
@@ -212,9 +369,18 @@ Predict: what will it answer?
 make investigate WINDOW=image-slow
 ```
 
-{/* CAPTURE: D4 */}
+[ Expected output ]
+```text
+RCA_EXPORT=data/exports/image-slow SURFACE=rca RUN_PREFIX=m6 bin/operator "Investigate the slowdown in the export image-slow. Use the investigate-root-cause skill."
+run m6-20261218-150552: asking claude (allowed: Bash(ctx *) Bash(incidents *) Bash(postmortems *) Bash(rank *) Bash(notebook *) Bash(evidence *) Skill(investigate-root-cause) Skill(find-similar-incidents)) (up to 16 turns, 240 s)...
+answer check: valid
+tool calls: 17, refused: 2, values redacted before the model saw them: 0
+verdict: not_enough_evidence   service: frontend-proxy   value: 20.5
+cost: $0.2883   tokens in/out: 310021/4583   time: 54 s
+run folder: runs/m6-20261218-150552
+```
 
-Observe: `verdict: answered` and a service. This is the planned failure of the lab: the section told the agent to trust the ranker, and the ranker gave it a loud service, not a cause. Now write the section. Open `operator/skills-template/investigate-root-cause/SKILL.md` and replace the one bullet under `## Cite or decline` with your own bullets. Use at least three. Say what a root cause needs (a service and a mechanism), what the verdict is when one is missing, and that every reference must open. The supplied version, which you can compare with yours, is in `data/seed/prepared/m6-investigate-root-cause.SKILL.md`.
+Observe the verdict. The section tells the agent to trust the ranker, and the ranker gives it a loud service, not a cause. In the test runs on a live export the agent declined anyway, three times out of three, on its own judgement; on an earlier test export it followed the line and answered with a service. Either result shows the problem: with this section, whether the agent names a wrong cause depends on the model, not on a rule you can read. Now write the section. Open `operator/skills-template/investigate-root-cause/SKILL.md` and replace the one bullet under `## Cite or decline` with your own bullets. Use at least three. Say what a root cause needs (a service and a mechanism), what the verdict is when one is missing, and that every reference must open. The supplied version, which you can compare with yours, is in `data/seed/prepared/m6-investigate-root-cause.SKILL.md`.
 
 Filename: operator/skills-template/investigate-root-cause/SKILL.md (the section you write)
 
@@ -231,15 +397,49 @@ make install-rca-skills
 make investigate WINDOW=image-slow
 ```
 
-{/* CAPTURE: D5 */}
+[ Expected output ]
+```text
+make investigate WINDOW=image-slow
+bin/install-skill investigate-root-cause 
+installed operator/.claude/skills/investigate-root-cause/SKILL.md (29 lines, 3 sections)
+bin/install-skill find-similar-incidents 
+installed operator/.claude/skills/find-similar-incidents/SKILL.md (20 lines, 2 sections)
+RCA_EXPORT=data/exports/image-slow SURFACE=rca RUN_PREFIX=m6 bin/operator "Investigate the slowdown in the export image-slow. Use the investigate-root-cause skill."
+run m6-20261218-150656: asking claude (allowed: Bash(ctx *) Bash(incidents *) Bash(postmortems *) Bash(rank *) Bash(notebook *) Bash(evidence *) Skill(investigate-root-cause) Skill(find-similar-incidents)) (up to 16 turns, 240 s)...
+answer check: valid
+tool calls: 17, refused: 2, values redacted before the model saw them: 0
+verdict: not_enough_evidence   service: frontend-proxy   value: 20.7
+cost: $0.2123   tokens in/out: 231412/3477   time: 49 s
+run folder: runs/m6-20261218-150656
+```
 
-Observe: `verdict: not_enough_evidence`. Read the report to see what the agent says it would need.
+Observe: `verdict: not_enough_evidence`, now because your section says so. Read the report to see what the agent says it would need.
 
 ```bash
 bin/evidence report
 ```
 
-{/* CAPTURE: D6 */}
+[ Expected output ]
+```text
+runs/m6-20261218-150656   verdict: not_enough_evidence   20 tool calls, $0.2123
+root cause: none named
+summary: Users saw requests through frontend-proxy slow from a p95 of about 386 ms to 7987 ms (20.7 times the baseline), with the onset at 09:33:33 UTC. frontend-proxy is where the slowdown starts, because nothing it calls got slower first. No recorded change, no error text and no past incident that applies gives a mechanism, so I cannot name a root cause. I did not check logs, traces or the image-provider path inside frontend-proxy.
+
+claims:
+  1. frontend-proxy p95 rose about 20 times above its baseline, with the onset at 09:33:33 UTC.
+     evidence q:image-slow/anomaly-timeline, quote 'frontend-proxy  386.3    7987.2   20.7   09:33:33': opens, and the quote is in the record
+  2. frontend-proxy is the origin candidate: nothing it calls got slower first.
+     evidence rank:image-slow, quote 'no service it calls got slower first': opens, and the quote is in the record
+  3. The ledger has no recorded change to a slowed service before the onset, so there is no change to use as a mechanism.
+     evidence q:image-slow/change-before-onset, quote '(no rows)': opens, and the quote is in the record
+  4. The past image slowdown came from a third-party CDN that is no longer in the path, so it cannot be the mechanism here.
+     evidence pm-2025-11-20-image-cdn, quote 'no CDN is in the path today': opens, and the quote is in the record
+
+similar incidents:
+  pm-2025-11-20-image-cdn applies: no. The symptom matches ('images loaded, slowly'), but the cause was a third-party CDN, and 'no CDN is in the path today'. Its service was frontend, not frontend-proxy.
+
+what would settle it: platform-team (frontend-proxy owner). To settle it: frontend-proxy logs and Tempo traces for the image routes around 09:33 UTC (upstream timing to image-provider and frontend), and any unrecorded config or Envoy route change to frontend-proxy.
+```
 
 Evidence: the verdict line, and no `root cause:` line other than `none named`. Read the `similar incidents` list too: the past incident `pm-2025-11-20-image-cdn` looks alike, because images were slow then too, and the agent should list it as not applying, since its cause was a CDN that is no longer in the path. The agent found where the slowdown sits and could not say why, so it declined and listed what would settle it.
 
@@ -253,7 +453,16 @@ Predict: which postmortem will it find, and does it apply?
 make investigate-incident INCIDENT=inc-1
 ```
 
-{/* CAPTURE: E1 */}
+[ Expected output ]
+```text
+SURFACE=rca RUN_PREFIX=m6 bin/operator "Investigate incident inc-1. Use the investigate-root-cause skill."
+run m6-20261218-123353: asking claude (allowed: Bash(ctx *) Bash(incidents *) Bash(postmortems *) Bash(rank *) Bash(notebook *) Bash(evidence *) Skill(investigate-root-cause) Skill(find-similar-incidents)) (up to 12 turns, 240 s)...
+answer check: valid
+tool calls: 14, refused: 1, values redacted before the model saw them: 0
+verdict: answered   service: checkout   value: -
+cost: $0.289   tokens in/out: 247853/5260   time: 59 s
+run folder: runs/m6-20261218-123353
+```
 
 Read the report. Look at `similar incidents` and at the claim that cites a `pm-` reference.
 
@@ -261,7 +470,30 @@ Read the report. Look at `similar incidents` and at the claim that cites a `pm-`
 bin/evidence report
 ```
 
-{/* CAPTURE: E2 */}
+[ Expected output ]
+```text
+runs/m6-20261218-123353   verdict: answered   17 tool calls, $0.289
+root cause: checkout, mechanism config
+summary: Orders fail with 500s through checkout, frontend and frontend-proxy, and the checkout error budget burns 213.8x over 5 minutes. The cause is in checkout: its resolver finds zero addresses for payment, so payment's requests dropped to zero with no errors. A past incident with the same error text and signals was a checkout config change to the payment address. No change is recorded for checkout or payment, so the config mechanism comes from that past incident. I did not read checkout's live config or payment's endpoints.
+
+claims:
+  1. Checkout's calls to payment fail because the gRPC name resolver finds no address for payment.
+     evidence inc-1, quote 'name resolver error: produced zero addresses': opens, and the quote is in the record
+  2. Payment shows no errors of its own: its request rate dropped to zero, so checkout never reaches it.
+     evidence inc-1, quote 'requests to Charge dropped to zero, no errors recorded': opens, and the quote is in the record
+  3. The customer impact is a fast SLO burn on checkout.
+     evidence inc-1, quote '213.8 times over 5 minutes': opens, and the quote is in the record
+  4. A past incident with identical error text and signals was caused by a checkout config change to the payment address. Its change was also missing from the ledger.
+     evidence pm-2026-03-14-payment-address, quote 'A config change to checkout set the payment address to a name that does not exist in the cluster.': opens, and the quote is in the record
+  5. In that past incident the signals matched this one: payment requests fell to zero with no errors.
+     evidence pm-2026-03-14-payment-address, quote 'payment request rate fell to zero with no errors': opens, and the quote is in the record
+
+similar incidents:
+  pm-2026-03-14-payment-address applies: yes. Same service (checkout), same error "name resolver error: produced zero addresses", same signals (payment requests fell to zero with no errors); mechanism config.
+  pm-2026-08-11-payment-oom applies: no. Different error text ("connection refused", not zero addresses). In that incident payment had its own errors and restarts; here payment has none.
+
+what would settle it: Hand to checkout-team (last verified 2026-11-20). Have them check the payment address in checkout's config against the payment Service name, and check that the payment Service has endpoints. Fix it by restoring the previous address. Neither the ledger nor this run has confirmed the config edit.
+```
 
 Observe: the March incident is listed with `applies: yes` and a reason that quotes the matching words. A postmortem that applies is evidence of a mechanism, and the report says so in a claim you can open with `bin/evidence claim`. Run the check. It reads your saved queries, the installed skills, the three runs and your challenge, and it never calls a model.
 
@@ -269,11 +501,27 @@ Observe: the March incident is listed with `applies: yes` and a reason that quot
 make check-m6
 ```
 
-{/* CAPTURE: E3 */}
+[ Expected output ]
+```text
+PASS  export bad-deploy holds p95_ms points
+PASS  ranker: product-catalog first, with the recorded deploy 48 s before its onset (score 8, next 5)
+PASS  notebook: the three saved queries ran on bad-deploy; the join places the product-catalog deploy 48.0 s before the onset
+PASS  skill installed: investigate-root-cause has at least 3 rules under Cite or decline, and names not_enough_evidence
+PASS  skill installed: find-similar-incidents
+PASS  bad deploy: root cause product-catalog, mechanism deploy, change chg-20261218T092322Z-product-catalog
+PASS  the change id resolves in the ledger
+PASS  every claim has a reference that opens and a quote found in it (5 claims)
+PASS  similar_incidents is filled or explicitly empty (2 listed)
+PASS  your challenge is recorded: claim 2 of m6-20261218-145855: supported, quote found true
+PASS  imageSlowLoad: the agent declined (not_enough_evidence, no root cause named)
+PASS  planned failure: the first run did not name a wrong service this time; the section matters on less clear incidents
+PASS  paymentUnreachable: the agent found the March postmortem and judged that it applies (checkout, mechanism config)
+PASS  payment incident: every claim opens and its quote is found
+```
 
 ## Summary
 
-You made a slowdown with a recorded deploy and ranked its candidates. You joined the export, the change ledger and the past incidents in three saved queries, and every result was saved as evidence. The agent named a root cause whose claims you opened and challenged. On `imageSlowLoad` the weak section named a loud service, and your section made it decline. On the replayed payment incident it found the March postmortem and judged that it applies.
+You made a slowdown with a recorded deploy and ranked its candidates. You joined the export, the change ledger and the past incidents in three saved queries, and every result was saved as evidence. The agent named a root cause whose claims you opened and challenged. On `imageSlowLoad` the one-line section left the decline to the model, and your section made it a rule. On the replayed payment incident it found the March postmortem and judged that it applies.
 
 ---
 
@@ -285,7 +533,16 @@ The same incident, with no access to past incidents: the surface `rca-nohistory`
 make investigate-nohistory INCIDENT=inc-1
 ```
 
-{/* CAPTURE: O1 */}
+[ Expected output ]
+```text
+SURFACE=rca-nohistory RUN_PREFIX=m6h bin/operator "Investigate incident inc-1. Use the investigate-root-cause skill."
+run m6h-20261218-124305: asking claude (allowed: Bash(ctx *) Bash(incidents *) Bash(rank *) Bash(notebook *) Bash(evidence *) Skill(investigate-root-cause)) (up to 12 turns, 240 s)...
+answer check: valid
+tool calls: 9, refused: 1, values redacted before the model saw them: 0
+verdict: answered   service: payment   value: -
+cost: $0.2059   tokens in/out: 122241/3419   time: 39 s
+run folder: runs/m6h-20261218-124305
+```
 
 Observe: the verdict, the `root cause` line and the cost and time lines, next to Part E's run. Time and tokens depend on how many tool calls each run made, so compare the tool calls line first. Then read the report: what mechanism does the run without history claim, and what evidence supports it?
 
@@ -293,7 +550,26 @@ Observe: the verdict, the `root cause` line and the cost and time lines, next to
 bin/evidence report $(ls -dt runs/m6h-[0-9]*/ | head -1)
 ```
 
-{/* CAPTURE: O2 */}
+[ Expected output ]
+```text
+runs/m6h-20261218-124305   verdict: answered   11 tool calls, $0.2059
+root cause: payment, mechanism unknown
+summary: Shoppers get 500s on POST /api/checkout, and the checkout SLO budget burns 213.8x over 5 minutes. The fault is on the checkout → payment call: checkout's gRPC name resolver for payment 'produced zero addresses' and payment's Charge traffic dropped to zero, so payment has no reachable endpoints. Why it has none is still open: no change is recorded for payment or checkout in the last 90 minutes. I did not check pods, endpoints or events, and the topology is 754 minutes old.
+
+claims:
+  1. Checkout cannot resolve any address for payment, so every Charge call fails with Unavailable.
+     evidence inc-1, quote 'name resolver error: produced zero addresses': opens, and the quote is in the record
+  2. No requests reach payment's Charge and payment records no errors itself, which fits the service having no reachable endpoints.
+     evidence inc-1, quote 'requests to Charge dropped to zero, no errors recorded': opens, and the quote is in the record
+  3. The failure travels upstream to frontend-proxy as 500s on checkout.
+     evidence inc-1, quote 'upstream returned 500: failed to charge card': opens, and the quote is in the record
+  4. Users feel it: the checkout error budget is burning fast.
+     evidence inc-1, quote '213.8 times over 5 minutes': opens, and the quote is in the record
+
+similar incidents: none (the list is empty)
+
+what would settle it: checkout-team (owns payment). Check whether the payment Service has ready endpoints (replicas, pod readiness, selector, DNS) and look at Kubernetes events for payment in Loki. That will show why it has zero addresses (capacity, config or node). No recorded change explains it.
+```
 
 ## Optional: Build the small causal model with DoWhy and compare its answer with the ranker's
 
@@ -303,7 +579,16 @@ A **causal model** states which service affects which, and then asks how much of
 uv run --python 3.13 --no-project --with dowhy==0.14 --with "pandas<3" --with pyarrow python -W ignore rca/causal.py
 ```
 
-{/* CAPTURE: O3 */}
+[ Expected output ]
+```text
+event paymentSlowdown: 4 rows in the window, model learned from 672 rows of normal history
+the anomaly (window median)  orders_per_min 35.5  currency_p95_ms 54.9  checkout_p95_ms 608.3
+normal (training median)     orders_per_min 37.0  currency_p95_ms 50.6  checkout_p95_ms 200.7
+attribution to the anomaly in checkout_p95_ms (larger = more responsible):
+  checkout_p95_ms      8.43
+  currency_p95_ms      0.54
+  orders_per_min      -0.27
+```
 
 Observe: the largest score is on `checkout_p95_ms` itself. The cause of that event, a slow payment service, is not a node of the graph, so the model can only call it checkout's own unexplained noise. The ranker has the same limit, for the same reason. The Deep Dive explains the assumptions and runs the model on smaller samples.
 
@@ -315,7 +600,25 @@ RCAEval is a public benchmark of microservice failures with the injected root ca
 uv run --no-project --with huggingface_hub --with "pandas<3" --with pyarrow python rca/rcaeval_cases.py
 ```
 
-{/* CAPTURE: O4 */}
+[ Expected output ]
+```text
+ Downloaded hf-xet
+re1ob_adservice_cpu_1: injected cpu in adservice
+  adservice                    46.2  (adservice_cpu)
+  emailservice                  2.6  (emailservice_mem)
+  cartservice                   2.4  (cartservice_mem)
+  frontend                      1.1  (frontend_mem)
+  main                          0.5  (main_mem)
+  labelled service in the top five: yes
+re1ob_adservice_delay_1: injected delay in adservice
+  adservice                  7510.2  (adservice_latency-90)
+  checkoutservice             122.9  (checkoutservice_latency-50)
+  shippingservice               2.3  (shippingservice_latency-50)
+  productcatalogservice         2.0  (productcatalogservice_latency-90)
+  main                          1.8  (main_mem)
+  labelled service in the top five: yes
+2 of 2 labelled services found in the top five
+```
 
 Observe: whether the labelled service is in the top five for each case. A simple ranking by size of change is the baseline the benchmark's papers compare against; a method that does not beat it on labelled cases has not shown it helps.
 
@@ -327,7 +630,44 @@ The agent drafts a postmortem from the claims of a finished run (the newest one 
 make postmortem
 ```
 
-{/* CAPTURE: O5 */}
+[ Expected output ]
+```text
+# inc-1: Checkout cannot reach payment
+
+*Draft. Blameless. Built only from the references in brackets.*
+
+## Impact
+
+Checkout cannot charge cards, so orders fail. Callers see the failure as HTTP 500s through frontend and frontend-proxy. The checkout error budget burns 22.4 times too fast over 1 hour and 213.8 times too fast over 5 minutes [inc-1].
+
+## Error text
+
+```
+13 INTERNAL: failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses
+```
+[inc-1]
+
+## Cause
+
+The failing call is checkout → payment. Checkout's gRPC name resolver finds zero addresses for payment, so checkout never sends a request [inc-1].
+
+**Likely mechanism (not confirmed): a config change to checkout's payment address.** A past incident had the same error text and signals. In that incident, a config change to checkout set the payment address to a name that does not exist in the cluster [pm-2026-03-14-payment-address]. This run cites no recorded change for inc-1. In the past incident the change had no ledger entry because it was made with `kubectl edit`. The system allowed that edit without recording it [pm-2026-03-14-payment-address].
+
+## What the signals looked like
+
+- Checkout errors, with 500s on frontend and frontend-proxy [inc-1].
+- Payment: "requests to Charge dropped to zero, no errors recorded" [inc-1].
+- This matches the past incident: "payment request rate fell to zero with no errors" [pm-2026-03-14-payment-address].
+
+## Fix
+
+The only fix on record comes from the past incident: restore the previous payment address in the checkout config and restart checkout. Orders recovered within two minutes [pm-2026-03-14-payment-address]. Before applying it, confirm the current address. No last good revision is on record for this incident.
+
+## Follow-ups
+
+- Find out what changed checkout's payment address, and when (check the ledger and Kubernetes events).
+- Check the follow-ups from the past incident: record every config change in the ledger, validate the payment address when checkout starts, and page when payment's request rate falls to zero [pm-2026-03-14-payment-address].
+```
 
 Observe: the draft's Cause section carries a reference in brackets, and the Fix section names only a fix that the ledger or a past incident gives.
 
@@ -341,7 +681,11 @@ bin/fault clear
 make stop
 ```
 
-{/* CAPTURE: T1 */}
+[ Expected output ]
+```text
+2026-12-18T09:43:32Z fault clear  applied
+stopped
+```
 
 The change ledger keeps the deploy and its rollback, and `data/exports/` keeps both exports, on purpose: the evidence in your runs points at them. `operator/.claude/skills/` keeps the installed skills, which the next run of `make install-rca-skills` replaces.
 

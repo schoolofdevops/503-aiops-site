@@ -41,7 +41,13 @@ uv run --python 3.13 --no-project --with dowhy==0.14 --with "pandas<3" --with py
 Expected output
 
 ```text
-<expected output — folded in during live lab validation>
+event paymentSlowdown: 4 rows in the window, model learned from 672 rows of normal history
+the anomaly (window median)  orders_per_min 35.5  currency_p95_ms 54.9  checkout_p95_ms 608.3
+normal (training median)     orders_per_min 37.0  currency_p95_ms 50.6  checkout_p95_ms 200.7
+attribution to the anomaly in checkout_p95_ms (larger = more responsible):
+  checkout_p95_ms      8.43
+  currency_p95_ms      0.54
+  orders_per_min      -0.27
 ```
 
 Read the last four lines. The score on `checkout_p95_ms` is far above the other two, and the other two are close to zero. The model is not saying checkout is broken. It is saying that nothing in the graph explains the event. Treat a large score on the target itself as "the cause is outside this graph".
@@ -57,7 +63,13 @@ uv run --python 3.13 --no-project --with dowhy==0.14 --with "pandas<3" --with py
 Expected output
 
 ```text
-<expected output — folded in during live lab validation>
+event orderLatencyDecoupling: 6 rows in the window, model learned from 672 rows of normal history
+the anomaly (window median)  orders_per_min 36.4  currency_p95_ms 54.9  checkout_p95_ms 221.0
+normal (training median)     orders_per_min 37.0  currency_p95_ms 50.6  checkout_p95_ms 200.7
+attribution to the anomaly in checkout_p95_ms (larger = more responsible):
+  checkout_p95_ms      4.31
+  currency_p95_ms      0.08
+  orders_per_min      -3.74
 ```
 
 Observe: which node has the largest score and the sign of the score on `orders_per_min`. Neither series is far enough off to pass a threshold alone, so a large score on one node says that its own noise is the unusual part. The sizes of these numbers are for comparing nodes within one run, not for comparing one run with another.
@@ -73,7 +85,18 @@ for s in 0 1 2; do uv run --python 3.13 --no-project --with dowhy==0.14 --with "
 Expected output
 
 ```text
-<expected output — folded in during live lab validation>
+attribution to the anomaly in checkout_p95_ms (larger = more responsible):
+  checkout_p95_ms      8.70
+  orders_per_min       0.00
+  currency_p95_ms      0.00
+attribution to the anomaly in checkout_p95_ms (larger = more responsible):
+  checkout_p95_ms      8.03
+  currency_p95_ms      1.34
+  orders_per_min      -0.67
+attribution to the anomaly in checkout_p95_ms (larger = more responsible):
+  checkout_p95_ms      8.70
+  orders_per_min       0.00
+  currency_p95_ms      0.00
 ```
 
 Observe: whether the scores on `currency_p95_ms` and `orders_per_min` move from seed to seed while `checkout_p95_ms` stays the largest. The model fitted on a few rows learns a rough `f` for checkout, so the part it calls noise includes whatever `f` got wrong. On a small graph with a short history, the ordering of the small scores is not information.
@@ -89,7 +112,12 @@ make test-m6
 Expected output
 
 ```text
-<expected output — folded in during live lab validation>
+python3 rca/test_m6.py
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 11.991s
+
+OK
 ```
 
 Observe: the line `OK`. Both rankers, the rules and the model, share the same dependence on what is written down: the topology, the ledger, the graph. When the missing piece is a hidden cause, neither of them can name it.

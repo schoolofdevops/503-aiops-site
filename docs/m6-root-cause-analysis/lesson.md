@@ -16,13 +16,13 @@ This module needs the topology file and change ledger from module 3 and the inci
 
 Think of a patient who comes in with a headache. The headache is real and it is what she feels. The cause may be her eyes, her blood pressure or a missed meal. A good doctor does not treat the head.
 
-Your shop works the same way. In the lab, someone lowers the CPU limit of `currency`. Currency answers slowly. Checkout calls currency several times per order, so checkout gets slow. The frontend calls checkout, so the frontend gets slow. The users complain about the checkout page. The alerts fire on checkout and the frontend. The service with the problem is the quiet one at the bottom.
+Your shop works the same way. In the lab, someone deploys a new release of `product-catalog`, and the release holds a lock on its database table. Product lookups wait for the lock, so product-catalog answers slowly. Checkout looks up every product in the order, so checkout gets slow. Every request enters through the front door, `frontend-proxy`, so the slow requests show there too. The users complain about the checkout page. The alerts fire on checkout and the front door. The service with the problem is the quiet one at the bottom.
 
 ```mermaid
 flowchart LR
-  D[deploy: CPU limit lowered] --> C[currency slow]
+  D[deploy: release holds a table lock] --> C[product-catalog slow]
   C --> K[checkout slow]
-  K --> F[frontend slow]
+  K --> F[front door slow]
   F --> U[users complain]
   K -.-> A[alerts fire here]
 ```
@@ -71,7 +71,7 @@ That is the procedure the `investigate-root-cause` skill gives the agent:
 3. **Cite or drop.** Keep a claim only with a reference that opens and a quote from it.
 4. **Decline.** A root cause needs two things: a **service** and a **mechanism**. The mechanism is a recorded change before the onset, error text that names the cause, or a past incident that applies. A service without a mechanism is a lead. The verdict is `not_enough_evidence`, and the report says what would settle it.
 
-The lab breaks this on purpose. The skill ships with a one-line version of step 4: "name the top-scoring service". On `imageSlowLoad` the agent names a loud service that has no recorded change, and it is wrong. You write the real rule and it declines.
+The lab tests this on purpose. The skill ships with a one-line version of step 4: "name the top-scoring service". On `imageSlowLoad` that line tells the agent to name a loud service that has no recorded change. Some runs follow it and answer wrongly; others decline on the model's own judgement, which you cannot count on. You write the real rule, so the decline comes from a rule you can read.
 
 ## Past incidents — plain search is enough
 
