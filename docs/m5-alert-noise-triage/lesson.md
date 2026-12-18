@@ -8,11 +8,11 @@ This module needs the topology file `context/topology.json` and the change ledge
 
 ## The job — one payment fault, 43 pages
 
-Priya is the on-call lead. She said: "One payment problem paged me 43 times last quarter: frontend, checkout, cart, all of them. I want one page that tells me where to start."
+Priya is the on-call lead, the engineer whose phone rings when production breaks. A **page** is that call or push notification. She said: "One payment problem paged me 43 times last quarter: frontend, checkout, cart, all of them. I want one page that tells me where to start."
 
 Her pager did what it was told. Every service has rules, and each rule fires on its own symptom. When one call fails, every service near it has a bad minute, so every rule fires. The fault was one. The pages were dozens.
 
-In this module you take a prepared burst of 40 alerts, count what reaches a person, and bring it down in four steps: page on what users feel, let Alertmanager group and mute, correlate what is left into incidents, and let the agent triage one incident. Then you measure what you saved, and what you may have hidden.
+In this module you take a prepared burst of 40 alerts and count what reaches a person. Then you bring it down in four steps: page on what users feel, let Alertmanager group and mute, correlate what is left into incidents, and let the agent triage one incident. To **triage** is to decide what is broken, how bad it is and who acts first. The **agent** is the headless Claude Code run from module 2: it reads data through **tool calls** (commands it is allowed to run), and a **hook**, a small script, checks every call before it runs. Last, you measure what you saved, and what you may have hidden.
 
 ## Why alert storms happen — one fault, many symptoms
 
@@ -50,10 +50,10 @@ Think of the sorting office of a post room. Letters arrive from everywhere. The 
 
 Alertmanager is that room. It applies five plain rules, and none of them needs a model.
 
-- **Deduplication.** An alert is identified by its labels. Prometheus sends every firing alert again every few minutes, and Alertmanager treats a repeat as the same alert. A group that has not changed is not sent again before `repeat_interval`.
+- **Deduplication.** An alert carries **labels**, name and value pairs such as `service="checkout"` or `severity="page"`, and it is identified by them. Prometheus sends every firing alert again every few minutes, and Alertmanager treats a repeat as the same alert. A group that has not changed is not sent again before `repeat_interval`.
 - **Grouping.** `group_by` names the labels that decide what travels in one notification. `group_wait` holds the first notification for a moment so related alerts can join it. The special value `'...'` groups by every label, which turns grouping off, and the Prometheus docs say that is unlikely to be what you want.
-- **Inhibition.** While one alert fires, it mutes others. In the lab a burn-rate page mutes the symptom alerts of the same user journey, with `equal: [journey]`. The muted alerts are kept, not lost.
-- **Suppression.** A silence is a record, created at run time, that mutes alerts matching a label for a stated time. It is for planned work, and it carries a comment and a name.
+- **Inhibition.** While one alert fires, it mutes others. In the lab a burn-rate page mutes the symptom alerts of the same user journey (a `journey` label such as `checkout`, the path a user takes), with `equal: [journey]`. The muted alerts are kept, not lost.
+- **Suppression (a silence).** A silence is a record, created at run time, that mutes alerts matching a label for a stated time. It is for planned work, and it carries a comment and a name.
 - **Enrichment.** Adding labels before the alert arrives. The lab adds `journey`, so a rule can group on the user's problem and not on the service.
 
 ```mermaid
