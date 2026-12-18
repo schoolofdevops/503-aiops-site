@@ -1,10 +1,5 @@
 # Lesson: ITSM Integration and Consoles Without an API
 
-{/* DRAFT: authored offline on 2026-12-18. Nothing here has run against the cluster, a model or a browser. */}
-
-
-# ITSM Integration and Consoles Without an API
-
 **Milestone:** A fault runs end to end through tickets, with a browser-read status attached.
 
 <Slides src="decks/m9-itsm-integration.html" title="M9 — ITSM Integration and Consoles Without an API" />
@@ -23,9 +18,9 @@ The fault is the bad release of `product-catalog` from module 6, so the gate fro
 
 Picture a hospital. A casualty slip is opened when someone arrives hurt: it says what is wrong now and who is treating it. A consent form is signed before an operation: a named person agrees to a named procedure. A case file is opened when the same illness keeps returning: it is about the cause, and it stays open after the patient goes home. The ITSM has the same three forms, and each one limits what an agent may do.
 
-An **incident** is a service that is broken or slow now. The goal is to restore service. An agent may open one, add notes and attach evidence. It may not mark it fixed on its own say-so, and the lab shows why. A **change request** is a proposal to change production, with an approval. Agents may raise one. They may never approve one. A **problem** is the cause behind repeated incidents, such as a memory leak that a restart hides. The goal is to remove the cause, so a problem outlives the incident, and an agent has no business closing it.
+An **incident** is a service that is broken or slow now. The goal is to restore service. An agent may open one, add notes and attach evidence. It may not mark it fixed on its own say-so, and the lab shows why. A **change request** is a proposal to change production, with an approval. Agents may raise one. They may never approve one. A **problem** is the cause behind repeated incidents, such as a suspected memory leak that a restart hides. The goal is to remove the cause, so a problem outlives the incident, and an agent has no business closing it.
 
-Change requests come in three kinds. A **standard** change is pre-approved because it is low risk and well understood, such as a restart from a listed runbook. A **normal** change needs a person to approve it before it runs. An **emergency** change runs first under a shortened approval and is reviewed after. In this module the rollback is a normal change.
+Change requests come in three kinds. A **standard** change is pre-approved because it is low risk and well understood, such as a restart from a listed runbook. A **normal** change needs a person to approve it before it runs. An **emergency** change runs first under a shortened approval. In this module the rollback is a normal change.
 
 A fourth record, the **CMDB** (configuration management database), lists what exists and who owns it. You built a small one in module 3. The ITSM keeps its own copy, and two copies drift. The optional reconcile at the end of the lab finds where.
 
@@ -33,9 +28,9 @@ A fourth record, the **CMDB** (configuration management database), lists what ex
 
 You would not let a stranger walk into the records room. Visitors go through the front desk. The desk knows who they are, checks what they ask for, and writes down what they take. The **thin client**, `bin/itsm`, is that desk for the agent.
 
-It does four jobs, and the agent can do none of them itself. **Authentication:** it holds the bearer token (a secret string that proves who is calling), and the agent never sees it. **Allowed endpoints:** it calls the incident, change, problem and attachment endpoints and nothing else. **Retries:** it repeats a read three times if the connection drops. It never repeats a write, because a retry can create a second ticket. **Redaction:** every text field and every text attachment passes through the same redaction filter that cleans the agent's tool results, so a secret in a report does not land in the ITSM.
+It does four jobs, and the agent can do none of them itself. **Authentication:** it holds the bearer token (a secret string that proves who is calling), and the agent never sees it. **Allowed endpoints:** it calls a short list of endpoints (incident, change, problem, attachment and configuration item) and nothing else. **Retries:** it tries a read up to three times if the connection drops. It never repeats a write, because a retry can create a second ticket. **Redaction:** every text field and every text attachment passes through the same redaction filter that cleans the agent's tool results, so a secret in a report does not land in the ITSM.
 
-The ITSM stub speaks HTTP in the layout of ServiceNow's Table API (ServiceNow is a widely used ITSM product): `/api/now/table/incident`, records with numbers such as `INC0010001`, `CHG0030001`, `PRB0040001`.  A different ITSM behind the same commands means a new back end in the client, and no change to the agent's skill.
+The ITSM stub speaks HTTP in the layout of ServiceNow's Table API, with simplifications such as word states and a `journal` field (ServiceNow is a widely used ITSM product): `/api/now/table/incident`, records with numbers such as `INC0010001`, `CHG0030001`, `PRB0040001`.  A different ITSM behind the same commands means a new back end in the client, and no change to the agent's skill.
 
 ```mermaid
 flowchart LR
@@ -64,7 +59,7 @@ Some status exists only on a web page: a vendor's status console, an old monitor
 
 Think of a glass-fronted notice board at a railway station. You may read it as often as you like and copy what it says. You may not open the glass or change a notice. The reader is built the same way. It runs a headless browser (a real browser with no screen) with a fresh, empty profile, so there are no saved logins to leak. It may request one address, with GET (read-only) requests only, and anything else is aborted and counted. It stops on a login prompt, on a missing table, or on a row with the wrong number of columns. It does not guess another way to find the table. And it keeps a screenshot with a checksum, because a screenshot is evidence that a person can look at.
 
-The agent writes the reader in the lab, with the `read-status-console` skill. It first runs `console-read --outline`, which prints the page's structure after the page's own script has run, so it writes against what is really there. A person reviews the ten lines before they run. A static check (a text scan of the script before it runs) refuses a script that clicks, types, evaluates its own scripts, opens files or imports anything else. That check is a review aid. The enforcement is the route guard, a rule inside the browser session that aborts any request except the one allowed address.
+The agent writes the reader in the lab, with the `read-status-console` skill. It first runs `console-read --outline`, which prints the page's structure after the page's own script has run, so it writes against what is really there. A person reviews the ten lines before they run. A static check (a text scan of the script before it runs) refuses a script that clicks, types, evaluates its own scripts, opens files or imports anything else. That check is a review aid. The enforcement is the route guard, a rule inside the browser session that aborts any request except the one allowed address. (Playwright documents that service workers can bypass such a rule unless they are blocked, so a real console needs that setting too.)
 
 A supervised browser tool, where an agent drives a browser while you watch, is flexible and fine for a one-off. It is different on every run, and you cannot review what it will do beforehand. A scripted reader is reviewed once and behaves the same every run, so for an incident record you want the second. The optional section changes the console's layout and shows the reader stopping. A silent wrong guess would be worse than no reading.
 

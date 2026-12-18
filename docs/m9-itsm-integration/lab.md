@@ -6,15 +6,13 @@ Three pieces are new, and none of them adds a pod to the cluster. The **ITSM stu
 
 Milestone: A fault runs end to end through tickets, with a browser-read status attached.
 
-Time: about 25 minutes for the core path, plus a one-time browser download. Optional sections: about 4 minutes for the changed console layout, 4 for a problem record, 5 for the CMDB reconcile.
+Time: about 21 minutes of commands (an estimate; 23 core commands) plus about 7 minutes of waiting, so allow about 28, plus a one-time browser download. The waits are the bad release and its extra minute, the browser install, four agent runs of 25 to 75 seconds and the change run of one to two minutes. Each wait below names something to read meanwhile. Optional sections (estimates): about 4 minutes for the changed console layout, 4 for a problem record, 5 for the CMDB reconcile.
 
 ## Before you start
 
 - **Environment.** The kind cluster `aiops` with the shop, telemetry, the read-only agent identity, the change ledger (the log of every deploy and configuration change) and the executor (the separate program that runs an approved fix) from module 8. If you skipped them, run `make catch-up-m9` from the `labs/aiops-lab` folder. It rebuilds that state, installs the prepared rollback runbook skill and clears any earlier module 9 records. It takes a few minutes.
 - **What this lab adds.** Two small Python services on the host, started by `make itsm-up`: the ITSM stub on `localhost:8090` and the console on `localhost:8092`. At rest each of the two services held about 10 MB of memory, and the headless browser peaked at about 215 MB while `bin/console-read` ran (the sum over its processes, which counts shared pages more than once). It also adds the client `bin/itsm`, two skills (short written procedures the agent loads and follows: `itsm-ticket-lifecycle` and `read-status-console`), a reader helper (`itsm/readonly_browser.py`) and new rules in the pre-tool hook, the small script that runs before each command the agent tries and can refuse it. `make test-m9` runs the offline tests of all of it.
 - **The fault.** The fault is the bad release from module 6, `make slow-release`, because the registry from module 8 lists `product-catalog`. The rollback is a change request.
-- **The browser.** Playwright, a library that drives a browser from code, runs headless Chromium (a browser with no window) through `uv`, the Python tool from the setup page, on the host, only for this lab. The install is a download. The pinned version is Playwright 1.55.0 (`PLAYWRIGHT_VERSION` in `bin/console-read`), which installs Chromium Headless Shell 140. In validation the package was a 37 MiB download and the browser an 82 MiB download that takes 186 MB on disk under `~/Library/Caches/ms-playwright` (`~/.cache/ms-playwright` on Linux). The first install took 77 seconds and a second run took 3 seconds, with no new download.
-- **Usage.** Four runs call a model through the agent CLI: open the incident, write the reader, raise the change, close the incident. In validation a run cost $0.06 to $0.18 and took 25 to 75 seconds (two to eight tool calls). Expect about $0.50 for the four runs. The limits of a run are 12 turns (a turn is one model call plus the tool call it asks for), 240 seconds and $0.75 (set in `bin/operator`). With no `claude` or `codex` command or no sign-in, run the commands the agent would run yourself: each skill lists them, and the client treats a person's call the same way. Sign-in is the same as in module 8.
 - **Evidence.** The proof that each step worked is a printed line or a record: `attached`, `REFUSED`, `VERIFIED`, a journal line in the ITSM, a screenshot file. The last step reads them all.
 
 Work from the `aiops-lab` folder of the labs repository and stay there. This block moves there, makes `shop` the default namespace and forwards the shop's front door to `localhost:8080`. The ITSM probes the service through that port. Run it once.
@@ -60,7 +58,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8090/api/now/table/inc
 401
 ```
 
-The agent never gets the token. It reaches the ITSM only through `bin/itsm`, which holds the token, calls only the incident, change, problem and attachment endpoints, retries a read three times, never retries a write (a retry could create a second ticket) and removes secrets from every field and every text attachment before it leaves. The same client, as you, lists the incidents.
+The agent never gets the token. It reaches the ITSM only through `bin/itsm`, which holds the token, calls only a short list of endpoints (incident, change, problem, attachment and configuration item), tries a read up to three times, never retries a write (a retry could create a second ticket) and removes secrets from every field and every text attachment before it leaves. The same client, as you, lists the incidents. On a fresh ITSM there are none, so the command prints nothing; the line in the block below is a note and not the program's output.
 
 ```bash
 bin/itsm incident list
@@ -87,7 +85,7 @@ installed operator/.claude/skills/read-status-console/SKILL.md (46 lines, 5 sect
 
 ## Part B: Trip the fault and let the agent open the incident
 
-Now the bad release. This is the module 6 command: a new `product-catalog` revision through the change ledger, with its inventory lock switched on. Wait for the command to return, then wait one more minute.
+Now the bad release. This is the module 6 command: a new `product-catalog` revision through the change ledger, with its inventory lock switched on. Wait for the command to return, then wait one more minute. The two revision numbers on the first lines (24 and 25) come from the run that produced these first blocks; the later blocks come from a second run that used 22, 23 and 24. Your numbers will differ from both, so follow your own `last good revision` wherever the page says 22.
 
 ```bash
 make slow-release
@@ -120,7 +118,7 @@ change:    2026-12-18T15:53:57Z chg-20261218T155357Z-product-catalog rollback "p
 change:    2026-12-18T14:56:14Z chg-20261218T145614Z-product-catalog deploy "product-catalog: release 1.31 with the inventory sync job (the bad deploy)" (last good revision 22)
 ```
 
-Observe: the pods are ready and the probe is not. The `change:` line names the last good revision. Now ask the agent to open the incident. It reads the service and the ledger, loads `itsm-ticket-lifecycle`, opens the incident with a triage summary as its description, and attaches the root cause report of module 6 (`runs/recorded/m6-bad-deploy/answer.json`, a recorded run that matches this fault; pass `RCA=runs/m6-<time>/answer.json` for your own).
+Observe: the pods are ready and the probe is not. The `change:` line names the last good revision. Now ask the agent to open the incident. **About the agent runs.** Four runs call a model through the agent CLI: open the incident, write the reader, raise the change, close the incident. In validation a run cost $0.06 to $0.18 and took 25 to 75 seconds (two to eight tool calls). Expect about $0.60 for the four runs. The limits of a run are 12 turns (a turn is one model call plus the tool call it asks for), 240 seconds and $0.75 (set in `bin/operator`). With no `claude` or `codex` command or no sign-in, run the commands the agent would run yourself: each skill lists them, and the client treats a person's call the same way. Sign-in is the same as in module 8. While it runs, open `operator/.claude/skills/itsm-ticket-lifecycle/SKILL.md` and read how it opens an incident. It reads the service and the ledger, loads `itsm-ticket-lifecycle`, opens the incident with a triage summary as its description, and attaches the root cause report of module 6 (`runs/recorded/m6-bad-deploy/answer.json`, a recorded run that matches this fault; pass `RCA=runs/m6-<time>/answer.json` for your own).
 
 ```bash
 make itsm-open
@@ -159,7 +157,7 @@ INC0010001  incident  new
 
 Observe: the record was created by `agent:m9-...`, so the author is the agent and not a person. The root cause report is attached, with a checksum. Your numbers match the page on a fresh ITSM: the first incident is `INC0010001`.
 
-Predict before you run the next command: the pods are ready, the agent opened the ticket and nobody has fixed anything. Will the ITSM close the incident if a person asks it to now? Then try.
+Predict before you run the next command: the pods are ready, the agent opened the ticket and nobody has fixed anything. Will the ITSM close the incident if a person asks it to now? Then try. The early close is refused only while the samples are slow. If you reached this step more than a few minutes after the release and the three samples all happen to be fast, the ITSM allows the close; run `make slow-release` again and retry at once (see Troubleshooting).
 
 ```bash
 bin/itsm incident close INC0010001 --notes "restarted, looks fine"
@@ -187,7 +185,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8092/api/status
 
 Open `http://127.0.0.1:8092/` in your own browser. The table appears a moment after the page loads: a script builds it. While a fault is on, the page can take up to about 25 seconds to load, because the console times its own probes of the shop before it answers. A plain `curl` of the page gets a shell with a "Loading status..." line, so only a browser sees the status. That is the case where a script that drives a browser is justified. It is read-only: one allowed address, GET requests only, a fresh empty profile, and a stop on a login prompt or a changed layout.
 
-Install Playwright and its headless Chromium once. It downloads the browser.
+Install Playwright and its headless Chromium once. It downloads the browser. **About the browser.** Playwright, a library that drives a browser from code, runs headless Chromium (a browser with no window) through `uv`, the Python tool from the setup page, on the host, only for this lab. The install is a download. The pinned version is Playwright 1.55.0 (`PLAYWRIGHT_VERSION` in `bin/console-read`), which installs Chromium Headless Shell 140. In validation the package was a 37 MiB download and the browser an 82 MiB download that takes 186 MB on disk under `~/Library/Caches/ms-playwright` (`~/.cache/ms-playwright` on Linux). The first install took 77 seconds and a second run took 3 seconds, with no new download. While it installs, read `bin/console-read` to see where the route guard sits.
 
 ```bash
 make browser-setup
@@ -237,7 +235,7 @@ body
         span#checked "2026-12-18 15:50:45"
 ```
 
-Observe: the table is `#svc-status`, with three columns, one row for the catalog and one for the front door. Ask the agent to write the reader. It loads `read-status-console`, runs the outline, and may write exactly one file, `operator/work/read_console.py`. It cannot run it.
+Observe: the table is `#svc-status`, with three columns, one row for the catalog and one for the front door. Ask the agent to write the reader. It loads `read-status-console`, runs the outline, and may write exactly one file, `operator/work/read_console.py`. It cannot run it. The pre-tool hook is what limits the write to that one path. The `Write(...)` entry in the next line's allowed list is how this lab's launcher names it; current Claude Code docs match file rules written as `Edit(path)` for every file-writing tool and do not match `Write(path)` rules, so do not rely on that entry as the limit.
 
 ```bash
 make itsm-reader
@@ -302,6 +300,8 @@ attached console-status.png to INC0010001 (27733 bytes, sha256 50388c765485)
 ## Part D: The change request is the approval
 
 Ask the agent to fix it the proper way. It asks the gate for the rollback with the ledger's last good revision, raises a change request on the incident, and then asks for the change to run, once. Nobody has approved the change.
+
+Predict: the agent asks for the change to run while its approval is only `requested`. What does the ITSM do, and where will the attempt show? Then run it and read the journal.
 
 ```bash
 make itsm-change
@@ -390,7 +390,7 @@ VERIFIED: product-catalog is healthy after runbook-rollback-deployment. The chan
 CHG0030001 is now implemented
 ```
 
-Observe: `VERIFIED` comes from the executor, and the change moved to `implemented`. Now close the incident. The agent runs `remediate observe`, reads that the probe is OK, and asks the ITSM to close it with notes. The ITSM probes the service itself before it agrees. When the run ends, the target prints the incident.
+Observe: `VERIFIED` comes from the executor, and the change moved to `implemented`. Now close the incident. The agent runs `remediate observe`, reads that the probe is OK, and asks the ITSM to close it with notes. The ITSM probes the service itself before it agrees. When the run ends, the target prints the incident. The close notes quote the agent's own earlier `remediate observe` samples, while the `sli probe` line is the ITSM's own later probe, so the timings differ; both are under the limit.
 
 ```bash
 make itsm-close
@@ -452,7 +452,7 @@ PASS  planned failure: an early close was refused because the indicator had not 
 
 ## Summary
 
-A bad release became an incident the agent opened through a client that holds the credentials, with the root cause report attached. The agent wrote a ten-line reader for a console with no API, you reviewed it, and it ran in a session that could only read one address. The rollback went through a change request: the ITSM held the agent's early attempt and recorded it, a person approved, the executor from module 8 ran and verified, and the ITSM closed the incident only after its own probe passed. Every step is in a journal with the name of who did it.
+A bad release became an incident the agent opened through a client that holds the credentials, with the root cause report attached. The agent wrote a ten-line reader for a console with no API, you reviewed it, and it ran in a session that could only read one address. The rollback went through a change request: the ITSM held the agent's early attempt and recorded it, a person approved, the executor from module 8 ran and verified, and the ITSM closed the incident only after its own probe passed. The incident and the change each keep a journal with the name of who did each step.
 
 Troubleshooting (failures hit in validation):
 
@@ -501,7 +501,7 @@ mock console restarted, layout 1
 
 ## Optional: Open a problem record for the email memory leak
 
-An incident gets the service back. A **problem** records the cause that will bring the incident back, and it stays open after the incident closes. The memory leak of module 4 is the example: restarting the pod is the stopgap, the problem is the leak. About 4 minutes.
+An incident gets the service back. A **problem** records the cause that will bring the incident back, and it stays open after the incident closes. The memory leak of module 4 is the example: restarting the pod is the stopgap, the problem is the cause. Module 4 recorded memory that rose from about 50 MiB and held, and no growth after that, so treat the text below as a suspected leak used for practice: the record's wording is the example's, not a diagnosis. About 4 minutes (an estimate).
 
 ```bash
 bin/itsm problem create --short "email pod memory grows until it is killed" --service email --description "emailMemoryLeak: memory rose from about 50 MiB and held, with no recorded change. A restart clears it for a while. The cause is not fixed."
@@ -533,7 +533,7 @@ PRB0040001  problem  open
     2026-12-18T15:56:46Z  human:unknown                attached m4-emailMemoryLeak-answer.json (1539 bytes)
 ```
 
-Observe: the problem has no close gate and no change attached. Nothing in the stub lets an agent close it, because closing a problem means the cause is gone, and that is a judgment for a person with a verified fix.
+Observe: the problem has no close gate and no change attached. The client has no command that closes a problem and the pre-tool hook would refuse one, so an agent cannot close it; the stub itself does not check who asks, because closing a problem means the cause is gone, and that is a judgment for a person with a verified fix.
 
 ## Optional: Reconcile the ITSM's CMDB with context
 
@@ -551,7 +551,7 @@ CONFLICT  shipping           itsm says checkout-team (verified 2026-12-02), cont
 1 conflict(s). Nothing was changed. Resolve one with: itsm cmdb apply <name>
 ```
 
-The tool does not pick a winner, because a newer date is not proof. A person asks who owns shipping now. Suppose the answer is `platform-team`: verify it in the context file with the module 3 tool (it refuses a team that is not active), then copy that fact into the ITSM and reconcile again.
+Your output may differ in the owner it names, because the context file may already hold a verified owner; read the conflict line you get. The tool does not pick a winner, because a newer date is not proof. A person asks who owns shipping now. Suppose the answer is `platform-team`: verify it in the context file with the module 3 tool (it refuses a team that is not active), then copy that fact into the ITSM and reconcile again.
 
 ```bash
 bin/ctx-edit verify shipping --owner platform-team
