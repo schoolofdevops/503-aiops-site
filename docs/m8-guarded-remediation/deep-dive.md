@@ -1,9 +1,5 @@
 # Deep Dive: Remediation by Pull Request and GitOps
 
-{/* DRAFT: authored offline on 2026-12-18. Nothing here has run. Every Expected output below is the placeholder the validator replaces with captured output. */}
-
-# Deep Dive — Remediation by Pull Request and GitOps
-
 The lab fixed the shop with a live action: a runbook that changes the cluster, behind a gate. That is right when the fix is urgent and the state lives in the cluster. It is wrong when the cluster is built from Git. Part 2 shows the other path: the agent proposes the fix as a reviewed commit, and the normal deployment path applies it. It uses a small local Git repository as the stand-in for the team's manifests, so it needs no GitOps controller.
 
 :::info[Where this picks up]
@@ -35,19 +31,19 @@ flowchart LR
 
 ## 2 — A release that is a commit
 
-Build the stand-in repository. It holds one file, the environment of `product-catalog`, with two commits: release 1.30, then release 1.31, which is the bad one.
+Build the stand-in repository. It holds one file, the `RELEASE` setting of `product-catalog`, with two commits: release 1.30, then release 1.31, which is the bad one.
 
 ```bash
 rm -rf runs/m8/gitops && mkdir -p runs/m8/gitops && cd runs/m8/gitops && git init -q -b main
-printf 'RELEASE=1.30\nPORT=3550\n' > product-catalog.env && git add product-catalog.env && git -c user.name=team -c user.email=team@example.com commit -q -m "release 1.30"
-printf 'RELEASE=1.31\nPORT=3550\n' > product-catalog.env && git -c user.name=team -c user.email=team@example.com commit -q -am "release 1.31 with the inventory sync job"
+printf 'RELEASE=1.30\n' > product-catalog.env && git add product-catalog.env && git -c user.name=team -c user.email=team@example.com commit -q -m "release 1.30"
+printf 'RELEASE=1.31\n' > product-catalog.env && git -c user.name=team -c user.email=team@example.com commit -q -am "release 1.31 with the inventory sync job"
 git log --oneline
 ```
 
-Expected output
-
+[ Expected output ]
 ```text
-<expected output — folded in during live lab validation>
+6b7b67e release 1.31 with the inventory sync job
+f7bc3dc release 1.30
 ```
 
 The log shows two commits. This is the same history the change ledger holds for the cluster, but in the place where a reviewer and a sync controller look.
@@ -62,10 +58,18 @@ git -c user.name=agent -c user.email=agent@example.com revert --no-edit HEAD
 git diff main fix/revert-release-1.31
 ```
 
-Expected output
-
+[ Expected output ]
 ```text
-<expected output — folded in during live lab validation>
+[fix/revert-release-1.31 39923b0] Revert "release 1.31 with the inventory sync job"
+ Date: Fri Dec 18 19:17:45 2026 +0530
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+diff --git a/product-catalog.env b/product-catalog.env
+index 186b85a..0a5ad14 100644
+--- a/product-catalog.env
++++ b/product-catalog.env
+@@ -1 +1 @@
+-RELEASE=1.31
++RELEASE=1.30
 ```
 
 The diff is the whole change, and a reviewer reads it in seconds: one line of `RELEASE` goes back. Compare this with the dry-run of the lab. Both show the exact change before approval. The pull request also leaves a commit, a reviewer and a place to discuss, which a ledger entry does not.
@@ -74,16 +78,16 @@ Now compare Git's main branch with the live Deployment. This is the drift check,
 
 ```bash
 git switch -q main
-kubectl set env deployment/product-catalog -n shop --list | grep -E '^(RELEASE|PORT)=' | diff product-catalog.env - && echo "the cluster matches main"
+kubectl set env deployment/product-catalog -n shop --list | grep -E '^RELEASE=' | diff product-catalog.env - && echo "the cluster matches main"
 ```
 
-Expected output
-
+[ Expected output ]
 ```text
-<expected output — folded in during live lab validation>
+1d0
+< RELEASE=1.31
 ```
 
-If you see `the cluster matches main`, nothing has drifted. If you ran `make slow-release` and then undid it with a live runbook, you may see a difference: that line is drift, and it is what a pull request avoids. Leave the repository where it is. Run `cd ../../..` to return to `aiops-lab`.
+Observe: `diff` printed `1d0` and `< RELEASE=1.31`: main says the release is 1.31 and the live Deployment has no `RELEASE` setting at all, because the lab's rollback removed it. That difference is drift, and it is what a pull request avoids: the cluster was fixed by a live runbook and Git still says the bad release. If your cluster never ran `make slow-release`, or you rolled back by hand, the output can differ. On a cluster still running release 1.31 you would see `the cluster matches main`, nothing has drifted. Leave the repository where it is. Run `cd ../../..` to return to `aiops-lab`.
 
 ## 4 — Choosing between the two
 
