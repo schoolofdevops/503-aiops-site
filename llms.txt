@@ -39,7 +39,7 @@
 ## M7 · Capacity Forecasting: Capacity Forecasting and Scheduled Agent Runs
 
 - [Lesson: Capacity Forecasting and Scheduled Agent Runs](https://schoolofdevops.github.io/503-aiops-site/docs/m7-capacity-forecasting/lesson.md)
-- [Lab: Capacity Forecasting and Scheduled Agent Runs](https://schoolofdevops.github.io/503-aiops-site/docs/m7-capacity-forecasting/lab.md)
+- [Forecast capacity and schedule an agent review](https://schoolofdevops.github.io/503-aiops-site/docs/m7-capacity-forecasting/lab.md)
 ## M8 · Guarded Remediation: Runbook Skills and Guarded Remediation
 
 - [Lesson: Runbook Skills and Guarded Remediation](https://schoolofdevops.github.io/503-aiops-site/docs/m8-guarded-remediation/lesson.md)

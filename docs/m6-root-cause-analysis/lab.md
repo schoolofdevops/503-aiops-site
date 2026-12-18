@@ -6,7 +6,7 @@ The **ranker** (`bin/rank`) scores the services that got slower. The **SQL noteb
 
 Milestone: The agent produces a root cause report with evidence that resolves, and declines when it should.
 
-Time: about 25 minutes for the core path, on a machine that is not busy. Two short waits (about two minutes after `make load`, about three after `make slow-release`) are in the plan: read the section under each. Optional sections: about 3 minutes for history off, 6 for the causal model (the first run installs packages), 4 for the labelled cases, 2 for the postmortem draft.
+Time: about 25 to 30 minutes for the core path (an estimate, mostly waiting), on a machine that is not busy. Two short waits (about two minutes after `make load`, about three after `make slow-release`) are in the plan: use the time as the text under each says. Optional sections: about 3 minutes for history off, 6 for the causal model (the first run installs packages), 4 for the labelled cases, 2 for the postmortem draft.
 
 ## Before you start
 
@@ -48,7 +48,7 @@ grafana started on localhost:3000
 load started, log in runs/load.log
 ```
 
-Let it run for two minutes. That gives the export a baseline: the first third of the window is the shop behaving normally. While you wait, read what the ranker uses (from the header of `bin/rank`): the 95th percentile of span time per service, from the export; who calls whom, from `context/topology.json`; and the recorded changes, from `context/changes.jsonl`. A service is slower when its p95 passes three times its own baseline.
+Let it run for two minutes. That gives the export a baseline: the first third of the window is the shop behaving normally. While you wait, open Grafana at `http://localhost:3000`, find the `product-catalog` latency graph you used in earlier modules and leave it open: after the next step you will see the slowdown arrive there. Also read what the ranker uses (from the header of `bin/rank`): the 95th percentile of span time per service, from the export; who calls whom, from `context/topology.json`; and the recorded changes, from `context/changes.jsonl`. A service is slower when its p95 passes three times its own baseline.
 
 Predict: which service will the ranker put first, and which one will the users complain about? Trip the bad deploy. It takes about 10 seconds, waits for the rollout and writes one line to the ledger.
 
@@ -67,7 +67,7 @@ deployment "product-catalog" successfully rolled out
 recorded in context/changes.jsonl: product-catalog deploy, last good revision 14, new revision 15
 ```
 
-Wait three more minutes with the load running, so the window holds the slowdown: the span metrics reach Prometheus a minute or more after the requests, later on a busy machine. Then export it. `LATENCY=1` adds the `p95_ms` series to the export, the 95th percentile of the time each service spends in the requests it serves and the calls it makes; the name `bad-deploy` is what the references will carry. The export covers the last six minutes.
+Wait three more minutes with the load running, and watch the `product-catalog` graph in Grafana climb, so the window holds the slowdown: the span metrics reach Prometheus a minute or more after the requests, later on a busy machine. Then export it. `LATENCY=1` adds the `p95_ms` series to the export, the 95th percentile of the time each service spends in the requests it serves and the calls it makes; the name `bad-deploy` is what the references will carry. The export covers the last six minutes.
 
 ```bash
 make export-window MINUTES=6 NAME=bad-deploy LATENCY=1
@@ -175,7 +175,7 @@ change_id                             service          kind    summary          
 chg-20261218T092322Z-product-catalog  product-catalog  deploy  product-catalog: release 1.31 with the inventory sync job (the bad deploy)  14                  09:23:22     09:24:10   48.0
 ```
 
-Observe: one row, the deploy you recorded in Part A, and `seconds_to_onset`. It is the time between the ledger entry and the first slow point, so it depends on the 15-second step of the export. Now join the changes with the past incidents.
+Observe: one row, the deploy you recorded in Part A, and `seconds_to_onset`. It is the time between the ledger entry and the first slow point, so it depends on the 15-second step of the export. Now join the changes with the past incidents. The table is wide; look at the `cause` column and the two `same_` columns, and ignore the rest for now. You will compare each cause with this incident in the next part.
 
 ```bash
 bin/notebook run similar-past-incidents
@@ -227,7 +227,7 @@ cost: $0.2563   tokens in/out: 214192/4306   time: 46 s
 run folder: runs/m6-20261218-145855
 ```
 
-Observe: `verdict` and `service` on the summary lines; your cost, tokens and time will differ. Read the whole report, claim by claim. Next to each claim, `bin/evidence` says whether the reference opens and whether the claim's quote is in the record.
+Observe: `verdict` and `service` on the summary lines; your cost, tokens and time will differ. The `tool calls` count here and the one `bin/evidence report` prints next are counted differently: the run summary skips the final structured-answer call, while the report counts every line of the run's `tool-calls.jsonl`, so the second number can be a little higher for the same run. Read the whole report, claim by claim. Next to each claim, `bin/evidence` says whether the reference opens and whether the claim's quote is in the record.
 
 ```bash
 bin/evidence report
@@ -280,7 +280,7 @@ checkout         3.6    09:25:10   False   0      waits on product-catalog, ship
 the agent's quote: opens, and the quote is in the record
 ```
 
-Open the second one, the same way.
+Optional: open the second one, the same way. It shows the saved query behind a claim, including its long SQL line, and the lab does not need it; skip to the challenge if you are short of time.
 
 ```bash
 bin/evidence claim 2
@@ -304,7 +304,7 @@ the agent's quote: opens, and the quote is in the record
 
 The report is saved as `answer.json` in the run folder, next to the tool calls and the evidence the run saved. It has a few fields worth knowing. `root_cause` holds the service and the mechanism (one of deploy, config, code, capacity, dependency, node or `unknown`), and `handover` says who takes the incident, or what evidence would settle it. `similar_incidents` lists the past incidents the agent compared, and an empty list is a valid result.
 
-Evidence for the report: the last line of each output, `the agent's quote: opens, and the quote is in the record`. A claim whose reference does not open, or whose quote is not in the record, is a claim you drop. Now challenge one claim. Decide whether claim 2 supports what the agent says, and record the decision with your reason in your own words. `supported` or `not-supported` is your call.
+Evidence for the report: the last line of each output, `the agent's quote: opens, and the quote is in the record`. A claim whose reference does not open, or whose quote is not in the record, is a claim you drop. Now challenge one claim. Whether or not you opened it, decide whether claim 2 supports what the agent says, and record the decision with your reason in your own words. `supported` or `not-supported` is your call.
 
 ```bash
 bin/evidence challenge 2 supported "the ledger entry is on product-catalog, before the onset"
@@ -380,7 +380,7 @@ cost: $0.2883   tokens in/out: 310021/4583   time: 54 s
 run folder: runs/m6-20261218-150552
 ```
 
-Observe the verdict. The section tells the agent to trust the ranker, and the ranker gives it a loud service, not a cause. In the test runs on a live export the agent declined anyway, three times out of three, on its own judgement; on an earlier test export it followed the line and answered with a service. Either result shows the problem: with this section, whether the agent names a wrong cause depends on the model, not on a rule you can read. Now write the section. Open `operator/skills-template/investigate-root-cause/SKILL.md` and replace the one bullet under `## Cite or decline` with your own bullets. Use at least three. Say what a root cause needs (a service and a mechanism), what the verdict is when one is missing, and that every reference must open. The supplied version, which you can compare with yours, is in `data/seed/prepared/m6-investigate-root-cause.SKILL.md`.
+Observe the verdict. The one line tells the agent to trust the ranker, and the ranker gives it a loud service, not a cause. In the test runs on a live export the agent declined anyway, three times out of three. That decline came from the model's own judgement, not from anything the line says: the line gives no reason to decline and no standard for evidence. In the recorded test run, the agent declined because the export had gaps (the ranker's `origin` rested on missing data points), which is a reason that will not hold on a clean export. A rule you can read does not depend on that luck. Now write the section. Open `operator/skills-template/investigate-root-cause/SKILL.md` and replace the one bullet under `## Cite or decline` with your own bullets. Use at least three. Say what a root cause needs (a service and a mechanism), what the verdict is when one is missing, and that every reference must open. The supplied version, which you can compare with yours, is in `data/seed/prepared/m6-investigate-root-cause.SKILL.md`.
 
 Filename: operator/skills-template/investigate-root-cause/SKILL.md (the section you write)
 
@@ -413,7 +413,7 @@ cost: $0.2123   tokens in/out: 231412/3477   time: 49 s
 run folder: runs/m6-20261218-150656
 ```
 
-Observe: `verdict: not_enough_evidence`, now because your section says so. Read the report to see what the agent says it would need.
+Observe: `verdict: not_enough_evidence` again, so the verdict does not change. What changes is the reason: the first run declined on its own judgement, and this one declines because your section says a root cause needs a service and a mechanism, so the decline will repeat. Read the report to see the reason it gives and what the agent says it would need.
 
 ```bash
 bin/evidence report
@@ -519,9 +519,11 @@ PASS  paymentUnreachable: the agent found the March postmortem and judged that i
 PASS  payment incident: every claim opens and its quote is found
 ```
 
+The `planned failure` line passes when the one-line section did not name a wrong service. In these runs it declined, so the line records that run's outcome, not a rule; your written section is what makes the decline repeatable.
+
 ## Summary
 
-You made a slowdown with a recorded deploy and ranked its candidates. You joined the export, the change ledger and the past incidents in three saved queries, and every result was saved as evidence. The agent named a root cause whose claims you opened and challenged. On `imageSlowLoad` the one-line section left the decline to the model, and your section made it a rule. On the replayed payment incident it found the March postmortem and judged that it applies.
+You made a slowdown with a recorded deploy and ranked its candidates. You joined the export, the change ledger and the past incidents in three saved queries, and every result was saved as evidence. The agent named a root cause whose claims you opened and challenged. On `imageSlowLoad` the one-line section gave no reason to decline, and your section made the decline a rule you can read. On the replayed payment incident it found the March postmortem and judged that it applies.
 
 ---
 
@@ -594,7 +596,7 @@ Observe: the largest score is on `checkout_p95_ms` itself. The cause of that eve
 
 ## Optional: Try two labelled cases from the RCAEval public dataset
 
-RCAEval is a public benchmark of microservice failures with the injected root cause named for each case. The script downloads two small cases of the RE1 suite on Online Boutique (metrics only, a few megabytes), ranks the metrics by how far they moved after the injection time, and prints the top five next to the label. It needs `huggingface_hub` and a network connection.
+RCAEval is a public benchmark of microservice failures with the injected root cause named for each case. The script downloads two small cases of the RE1 suite on Online Boutique (metrics only, a small download), ranks the metrics by how far they moved after the injection time, and prints the top five next to the label. It needs `huggingface_hub` and a network connection.
 
 ```bash
 uv run --no-project --with huggingface_hub --with "pandas<3" --with pyarrow python rca/rcaeval_cases.py

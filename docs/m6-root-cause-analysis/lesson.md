@@ -46,6 +46,8 @@ First, **timing proves less than it seems**. A change recorded just before a slo
 
 ## Causal graphs — what they add to a call graph and what they need
 
+*Optional reading: the concept deck and the core lab do not cover this section. The Deep Dive picks it up.*
+
 Think of two maps of a town. One is a road map: it shows which places are connected. The other is a plan of the water pipes: it shows which way the water flows, and what happens downstream if you close one valve. Both draw lines between the same places. Only the second answers "what if".
 
 A call graph is the road map. A **causal graph** is the pipe plan: an arrow from A to B means that changing A changes B. With one, you can ask how much of an anomaly in checkout latency each upstream **node** (one box in the graph, here a service or a metric) explains. The method in the DoWhy library, `gcm.attribute_anomalies`, does this. It learns what normal looks like for every node from past data, then scores how unusual each node's own contribution is in the anomalous sample (the data from the bad minutes) (Budhathoki and others, ICML 2022).
@@ -71,7 +73,7 @@ That is the procedure the `investigate-root-cause` skill gives the agent:
 3. **Cite or drop.** Keep a claim only with a reference that opens and a quote from it.
 4. **Decline.** A root cause needs two things: a **service** and a **mechanism**. The mechanism is a recorded change before the onset, error text that names the cause, or a past incident that applies. A service without a mechanism is a lead. The verdict is `not_enough_evidence`, and the report says what would settle it.
 
-The lab tests this on purpose. The skill ships with a one-line version of step 4: "name the top-scoring service". On `imageSlowLoad` that line tells the agent to name a loud service that has no recorded change. Some runs follow it and answer wrongly; others decline on the model's own judgement, which you cannot count on. You write the real rule, so the decline comes from a rule you can read.
+The lab tests this on purpose. The skill ships with a one-line version of step 4: "name the top-scoring service". On `imageSlowLoad` that line says to name a loud service that has no recorded change, yet in the lab runs the agent declined anyway, three times out of three. The line gave it no reason and no evidence standard, so that decline was the model's own judgement, and a different model or a less clear incident could go the other way. You write the real rule, a service and a mechanism, with every reference opening, so the decline is principled and repeatable. You then compare the reasons the two runs give.
 
 ## Past incidents — plain search is enough
 
@@ -83,9 +85,11 @@ A past incident **applies** only when the error text or the signals match and th
 
 ## Where root cause analysis stands — the public benchmarks
 
+*Optional reading: the concept deck and the core lab do not cover this section.*
+
 Think of exam marks. A pass mark on one paper says little until you know what the paper tested.
 
-Two public benchmarks put numbers on automated RCA. RCAEval (Pham and others, arXiv, December 2024; revised February 2025) collects 735 failure cases from three microservice systems, with fifteen reproducible baseline methods. OpenRCA (ICLR 2025) asks language models to find the root cause in telemetry from three enterprise systems; in the paper, the best result was 11.34 percent of cases, for Claude 3.5 inside the authors' RCA agent. Scores on a leaderboard can be higher since then, and they depend on the benchmark version and who reported them.
+Two public benchmarks put numbers on automated RCA. RCAEval (Pham and others, arXiv, December 2024; revised February 2025) collects 735 failure cases from three microservice systems, with fifteen reproducible baseline methods. OpenRCA (ICLR 2025) asks language models to find the root cause in telemetry from three enterprise systems; in the paper, the best result was 11.34 percent of cases, for Claude 3.5 inside the authors' RCA agent. Newer models may score differently, and any score depends on the benchmark version and who reported it.
 
 Read these as a warning about difficulty and as a method: label your own cases, and score the agent against them. The lab does the smallest version of that, with a labelled replay of a past incident.
 

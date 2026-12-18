@@ -54,7 +54,7 @@ Read the last four lines. The score on `checkout_p95_ms` is far above the other 
 
 ## 3 — Two small anomalies at once
 
-In the event `orderLatencyDecoupling` each series is only a little off, about two noise units, in opposite directions: orders a little lower and latency a little higher. A threshold on either series stays quiet. Run the model on it.
+In the event `orderLatencyDecoupling` each series is only a little off, in opposite directions: orders a little lower and latency a little higher. A threshold on either series stays quiet. Run the model on it.
 
 ```bash
 uv run --python 3.13 --no-project --with dowhy==0.14 --with "pandas<3" --with pyarrow python -W ignore rca/causal.py --event orderLatencyDecoupling
