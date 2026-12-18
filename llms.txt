@@ -43,8 +43,8 @@
 ## M8 · Guarded Remediation: Runbook Skills and Guarded Remediation
 
 - [Lesson: Runbook Skills and Guarded Remediation](https://schoolofdevops.github.io/503-aiops-site/docs/m8-guarded-remediation/lesson.md)
-- [Lab: Runbook Skills and Guarded Remediation](https://schoolofdevops.github.io/503-aiops-site/docs/m8-guarded-remediation/lab.md)
-- [Deep Dive: Runbook Skills and Guarded Remediation](https://schoolofdevops.github.io/503-aiops-site/docs/m8-guarded-remediation/deep-dive.md)
+- [Run a guarded rollback with approval and verification](https://schoolofdevops.github.io/503-aiops-site/docs/m8-guarded-remediation/lab.md)
+- [Deep Dive: Remediation by Pull Request and GitOps](https://schoolofdevops.github.io/503-aiops-site/docs/m8-guarded-remediation/deep-dive.md)
 ## M9 · ITSM Integration: ITSM Integration and Consoles Without an API
 
 - [Lesson: ITSM Integration and Consoles Without an API](https://schoolofdevops.github.io/503-aiops-site/docs/m9-itsm-integration/lesson.md)
