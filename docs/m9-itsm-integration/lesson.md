@@ -2,9 +2,12 @@
 
 {/* DRAFT: authored offline on 2026-12-18. Nothing here has run against the cluster, a model or a browser. */}
 
+
 # ITSM Integration and Consoles Without an API
 
 **Milestone:** A fault runs end to end through tickets, with a browser-read status attached.
+
+<Slides src="decks/m9-itsm-integration.html" title="M9 — ITSM Integration and Consoles Without an API" />
 
 ## The job — an audit question that needs a record
 
