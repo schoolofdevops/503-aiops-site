@@ -207,7 +207,7 @@ Filename: correlate/alertmanager.yml (the edit)
 
 `journey` is a label the replay adds before an alert reaches Alertmanager (`correlate/enrich.json` maps a service or an operation to `checkout`, `cart` or `other`). Adding it is **enrichment**: the alert now says which user journey it belongs to, so a rule can group on it.
 
-The second change is a **silence**: a record in Alertmanager that mutes alerts matching a label, for a stated time, with a comment. Two of the burst's services, `shipping` and `quote`, were being changed on purpose, which is why they alerted (6 alerts). `SILENCE=shipping,quote` makes the replay create that silence before the first alert. Replay the same naive rules with both changes.
+The second change is a **silence**: a record in Alertmanager that mutes alerts matching a label, for a stated time, with a comment. Two of the burst's services, `shipping` and `quote`, were being changed on purpose, which is why they alerted (6 alerts). `SILENCE=shipping,quote` makes the replay create that silence before the first alert. Predict: one grouping edit and one silence, same 40 alerts. How many notifications now? Replay the same naive rules with both changes.
 
 ```bash
 make burst RULES=naive STAGE=grouped SILENCE=shipping,quote
@@ -290,7 +290,7 @@ burnrate          42            3         2         6         30
 ```
 
 
-Evidence: `evals/m5-noise.json` holds the three stages. Read the three columns as one story: 40 alerts and as many notifications, then grouped, then two pages. Two limits of the numbers: the burst is synthetic, and fewer notifications is only good if the same incidents are still visible, which Part D checks.
+Predict: is a drop to a few notifications good on its own? Evidence: `evals/m5-noise.json` holds the three stages. Read the three columns as one story: 40 alerts and as many notifications, then grouped, then two pages. Two limits of the numbers: the burst is synthetic, and fewer notifications is only good if the same incidents are still visible, which Part D checks.
 
 ## Part D: Correlate the alerts into incidents
 
@@ -308,7 +308,7 @@ Filename: correlate/correlate.json
 }
 ```
 
-`min_shared_terms: 0` means the text test is off: time and topology alone link alerts. Run the correlator and score it. The score compares each incident with the truth of the burst (`data/seed/alert-burst.truth.json`), which only the scorer reads.
+`min_shared_terms: 0` means the text test is off: time and topology alone link alerts. Predict: with time and topology alone, how many incidents will the correlator make from the alerts that are left? Run the correlator and score it. The score compares each incident with the truth of the burst (`data/seed/alert-burst.truth.json`), which only the scorer reads.
 
 ```bash
 make correlate
@@ -457,7 +457,7 @@ installed operator/.claude/skills/triage-incident/SKILL.md (38 lines, 4 sections
 
 If a `TODO(you)` line is left, the command refuses and prints `FAIL operator/skills-template/triage-incident/SKILL.md still has a TODO(you) line`; fill in the section and run it again.
 
-Run the agent on the payment incident. The prompt gives it an incident id, not a pile of alerts. It can read the incident (`incidents show`), the topology and changes (`ctx`), and load this one skill. It cannot change anything.
+Predict: which call will the agent name as the failing one, and where will it say the fault was injected? Run the agent on the payment incident. The prompt gives it an incident id, not a pile of alerts. It can read the incident (`incidents show`), the topology and changes (`ctx`), and load this one skill. It cannot change anything.
 
 ```bash
 make triage INCIDENT=inc-1
