@@ -6,6 +6,8 @@
 
 **Milestone:** The system diagnoses, requests, waits for approval, fixes, verifies and records.
 
+<Slides src="decks/m8-guarded-remediation.html" title="M8 — Runbook Skills and Guarded Remediation" />
+
 ## The job — from "find it" to "fix it" without handing over the keys
 
 Marcus owns the product-catalog service. After the last review he said: "Your agent found the bad release in four minutes. A person took another twenty to roll it back, because it was a Friday and nobody wanted to type `kubectl` (the Kubernetes command line) with a sale coming. Can it do the rollback? And what stops it from doing something else?"
