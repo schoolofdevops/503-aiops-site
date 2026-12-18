@@ -30,7 +30,7 @@
 ## M5 · Alert Noise and Triage: Alert Noise Reduction and Incident Triage
 
 - [Lesson: Alert Noise Reduction and Incident Triage](https://schoolofdevops.github.io/503-aiops-site/docs/m5-alert-noise-triage/lesson.md)
-- [Lab: Alert Noise Reduction and Incident Triage](https://schoolofdevops.github.io/503-aiops-site/docs/m5-alert-noise-triage/lab.md)
+- [Cut an alert storm to two incidents and triage one](https://schoolofdevops.github.io/503-aiops-site/docs/m5-alert-noise-triage/lab.md)
 ## M6 · Root Cause Analysis: Root Cause Analysis and Incident History
 
 - [Lesson: Root Cause Analysis and Incident History](https://schoolofdevops.github.io/503-aiops-site/docs/m6-root-cause-analysis/lesson.md)
