@@ -50,7 +50,7 @@ Think of the sorting office of a post room. Letters arrive from everywhere. The 
 
 Alertmanager is that room. It applies five plain rules, and none of them needs a model.
 
-- **Deduplication.** An alert carries **labels**, name and value pairs such as `service="checkout"` or `severity="page"`, and it is identified by them. Prometheus sends every firing alert again every few minutes, and Alertmanager treats a repeat as the same alert. A group that has not changed is not sent again before `repeat_interval`.
+- **Deduplication.** An alert carries **labels**, name and value pairs such as `service="checkout"` or `severity="page"`, and it is identified by them. Prometheus sends every firing alert again about every minute (the default resend delay), and Alertmanager treats a repeat as the same alert. A group that has not changed is not sent again before `repeat_interval`.
 - **Grouping.** `group_by` names the labels that decide what travels in one notification. `group_wait` holds the first notification for a moment so related alerts can join it. The special value `'...'` groups by every label, which turns grouping off, and the Prometheus docs say that is unlikely to be what you want.
 - **Inhibition.** While one alert fires, it mutes others. In the lab a burn-rate page mutes the symptom alerts of the same user journey (a `journey` label such as `checkout`, the path a user takes), with `equal: [journey]`. The muted alerts are kept, not lost.
 - **Suppression (a silence).** A silence is a record, created at run time, that mutes alerts matching a label for a stated time. It is for planned work, and it carries a comment and a name.
