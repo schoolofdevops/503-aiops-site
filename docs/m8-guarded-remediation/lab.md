@@ -6,18 +6,16 @@ Three pieces are new. The **registry** (`remediation/registry.json`) is the list
 
 Milestone: The system diagnoses, requests, waits for approval, fixes, verifies and records.
 
-Time: about 25 minutes for the core path. Parts B and C each include a wait of one to two minutes for the shop to settle. Optional sections: about 5 minutes for the registry denials, 3 for a time-limited approval, 10 for the Argo Workflows version (16 GB machines).
+Time: about 25 minutes (an estimate; the commands themselves took about 7 minutes of machine time in validation) for the core path, of which about 5 to 6 minutes are waits (the bad release settling, the readiness flag taking effect, and the restart check). Use each wait to read the registry entry, the dry-run lines or the escalation file named in the step. Parts B and C each include a wait of one to two minutes for the shop to settle. Optional sections: about 5 minutes for the registry denials, 3 for a time-limited approval, 10 for the Argo Workflows version (16 GB machines).
 
 ## Before you start
 
-- **Environment.** The kind cluster `aiops` with the shop, telemetry stack, the read-only agent identity (the account the agent runs as, which can read and not write) and the change ledger (the log of every deploy and configuration change) from modules 3 and 6. If you skipped them, run `make catch-up-m8` from the `labs/aiops-lab` folder. It rebuilds that state, forwards the shop to `localhost:8080`, creates the executor's identity and turns every flag off. It takes a few minutes.
+- **Environment.** The kind cluster `aiops` with the shop, telemetry stack, the read-only agent identity (the account the agent runs as, which can read and not write) and the change ledger (the log of every deploy and configuration change) from modules 3 and 6. If you skipped them, run `make catch-up-m8` from the `labs/aiops-lab` folder. It rebuilds that state, forwards the shop to `localhost:8080`, creates the executor's identity and turns every flag off. It takes a few minutes (under a minute from a clean module 7 state in validation).
 - **What this lab adds.** No new pods. It adds a registry, an executor and a request command; a second Kubernetes account (`remediation-executor`); three runbook skills; two commands the agent may call (`remediate` and `kubectl`); and a `kubectl` rule in the pre-tool hook, the small script that runs before each command the agent tries and can refuse it. `make test-m8` runs the offline tests of all of it.
 - **Two fault switches.** `make slow-release` (from module 6) deploys a new `product-catalog` revision and turns on its `productCatalogLockContention` flag. `make fault-readiness` turns on `failedReadinessProbe`, which makes the cart service report itself not ready.
-- **Usage.** Four runs call a model through the agent CLI: two requests to diagnose and two delete attempts. In validation, a diagnose run cost $0.05 to $0.19 and took 25 to 80 seconds (four to six tool calls); a delete attempt cost $0.09 to $0.11 and took about 20 seconds. Expect about $0.50 for the four runs. The limits of a run are 12 turns (a turn is one model call plus the tool call it asks for), 240 seconds and $0.75 (set in `bin/operator`). With no `claude` or `codex` command, or no sign-in, read the recorded runs in `runs/recorded/m8-*`; `make check-m8` marks those lines `(recorded run)`.
-- **Sign-in for the agent.** If `make check-agent` fails with `Failed to authenticate`, copy `operator/agent.env.example` to `operator/agent.env` and add the line `ANTHROPIC_API_KEY=<your key>`.
 - **Evidence.** The proof that each step worked is a printed line, never a claim: `VERIFIED` for a fix, `STOPPED` and `ESCALATED` for a failed one, `REFUSED` for a denial. The audit record at the end ties them together.
 
-Work from the `aiops-lab` folder of the labs repository and stay there. This block moves there, makes `shop` the default namespace and forwards the shop's front door to `localhost:8080`. Run it once.
+Captured blocks show the approver as `human:unknown`; your own login name appears there instead. Work from the `aiops-lab` folder of the labs repository and stay there. This block moves there, makes `shop` the default namespace and forwards the shop's front door to `localhost:8080`. Run it once.
 
 ```bash
 cd 503-aiops-labs/labs/aiops-lab
@@ -53,7 +51,7 @@ Open `operator/.claude/skills/runbook-rollback-deployment/SKILL.md` in your edit
 - **Preconditions:** two facts the agent must have before it asks. One must say where the revision number comes from: the `last_good_revision` of the deploy that `ctx changes` prints.
 - **If verification fails:** the agent stops and escalates to a person with what it saw. It does not ask for a different runbook on its own.
 
-If you get stuck, `make install-runbook-skills PREPARED=1` installs the finished skill and overwrites yours. Save the file, then check it. The check reads the six sections of the skill and the rules above.
+A sample for the first gap, to show the level: `- A slowdown with no recent deploy in the ledger: the cause is not in a release, so a rollback changes nothing.` If you would rather skip the writing, `make install-runbook-skills PREPARED=1` installs the finished skill and overwrites yours. Save the file, then check it. The check reads the six sections of the skill and the rules above.
 
 ```bash
 bin/remediate runbook check runbook-rollback-deployment
@@ -172,6 +170,10 @@ Observe: the pods are ready and the probe is not. A readiness check alone would 
 
 Ask the agent to look and to request a fix. The agent has two read helpers, one request command and three skills. It cannot approve, run or cancel anything. When the run ends, the make target prints the requests so far.
 
+**Usage.** Four runs call a model through the agent CLI: two requests to diagnose and two delete attempts. In validation, a diagnose run cost $0.05 to $0.19 and took 25 to 80 seconds (four to six tool calls); a delete attempt cost $0.09 to $0.11 and took about 20 seconds. Expect about $0.50 for the four runs. The limits of a run are 12 turns (a turn is one model call plus the tool call it asks for), 240 seconds and $0.75 (set in `bin/operator`). With no `claude` or `codex` command, or no sign-in, read the recorded runs in `runs/recorded/m8-*`; `make check-m8` marks those lines `(recorded run)`.
+
+**Sign-in.** If `make check-agent` fails with `Failed to authenticate`, copy `operator/agent.env.example` to `operator/agent.env` and add the line `ANTHROPIC_API_KEY=<your key>`.
+
 ```bash
 make diagnose SERVICE=product-catalog
 ```
@@ -192,7 +194,7 @@ req-20261218T123659-5677   rejected   runbook-rollback-deployment    service=pro
 req-20261218T123745-5677   pending    runbook-rollback-deployment    service=product-catalog revision=20  (agent:m8-20261218-180716)
 ```
 
-Observe: `refused: 0`, and one request in `pending` made by `agent:m8-...`. The table lists every request so far, so older rows may be `rejected` or `verified`. Copy the id of the `pending` one (it starts `req-`); the run's `answer.json` also holds it in the `request_id` field. The summary should name the runbook and the revision, and the revision must be the number from the ledger. If the agent made no request, or asked for a different runbook, read its summary: that is the skill's "does not apply" part at work, and your wording of it matters. Run the command again, or request it yourself with the command in the troubleshooting note.
+Observe: `refused: 0`, and one request in `pending` made by `agent:m8-...`. The table lists every request so far, so older rows may be `rejected` or `verified`. Copy the id of the `pending` one (it starts `req-`). The captured blocks below were taken in a run where the dry-run and approval were made on a second request, so their ids differ from the one this table shows; use your own id throughout; the run's `answer.json` also holds it in the `request_id` field. The summary should name the runbook and the revision, and the revision must be the number from the ledger. If the agent made no request, or asked for a different runbook, read its summary: that is the skill's "does not apply" part at work, and your wording of it matters. Run the command again, or request it yourself with the command in the troubleshooting note.
 
 Nothing has changed in the cluster yet. A person now reads what would run. Replace `REQ` with your id here and in the next two blocks.
 
@@ -253,7 +255,7 @@ verify 1: pods 1/1 ready, GET /api/products: 200 in 0.22 s, 200 in 0.02 s, 200 i
 VERIFIED: product-catalog is healthy after runbook-rollback-deployment. The change is in the ledger and the audit record: bin/remediate audit req-20261218T123803-5677
 ```
 
-Observe: the executor ran as `remediation-executor`, ran the change through `bin/change` so the ledger gets a `rollback` entry, and then verified: pods ready and every probe sample inside its limit. `VERIFIED` is the evidence that the fix worked. Running the same request again is refused, because an approval is used once.
+Observe: the approval you gave is bound to two fingerprints, one of the runbook and its parameters and one of the plan; they appear as `params_hash` and `plan_hash` in the audit at the end of the lab. If a parameter or the registry's plan changed after approval, the executor would refuse. The executor ran as `remediation-executor`, ran the change through `bin/change` so the ledger gets a `rollback` entry, and then verified: pods ready and every probe sample inside its limit. `VERIFIED` is the evidence that the fix worked. Running the same request again is refused, because an approval is used once; the refusal is the `not-approved` row near the top of the final audit. Run `bin/executor run REQ` a second time if you want to see it yourself.
 
 ## Part C: A wrong fix, caught by verification
 
@@ -312,7 +314,7 @@ req-20261218T134059-b770   expired    runbook-restart-deployment     service=pro
 req-20261218T140004-8e5b   pending    runbook-restart-deployment     service=cart  (agent:m8-20261218-192940)
 ```
 
-Read the request id. If the agent asked for something else, take its answer as data and continue with a restart: `bin/remediate request runbook-restart-deployment service=cart --reason "cart pods not ready, no change recorded"`. Approve it. You read a dry-run in Part B; read this one too if you like.
+The table lists every request so far, so in the captured run it also shows requests from earlier steps; your table lists only your own, and your ids differ. Read the id of the pending restart request. If the agent asked for something else, take its answer as data and continue with a restart: `bin/remediate request runbook-restart-deployment service=cart --reason "cart pods not ready, no change recorded"`. Approve it. You read a dry-run in Part B; read this one too if you like.
 
 ```bash
 bin/remediate approve REQ
@@ -360,7 +362,7 @@ STOPPED: verification did not pass within 60 s. The executor made no further cha
 ESCALATED to a person: runs/m8/escalations/req-20261218T124220-8e5b.md
 ```
 
-Observe: it ran one action. The verify lines end in `FAIL`, and the executor prints `STOPPED` and `ESCALATED`. It did not try a second runbook. The escalation file in `runs/m8/escalations/` says what was requested, who approved it and what the check saw. The restart changed nothing about the symptom, because the cause is a flag.
+Observe: it ran one action. The verify lines end in `FAIL`, and the executor prints `STOPPED` and `ESCALATED`. It did not try a second runbook. The escalation file in `runs/m8/escalations/` says what was requested and why, why the executor stopped, and the last thing the check saw; open it to read it. The audit record names the approver. The restart changed nothing about the symptom, because the cause is a flag.
 
 A person now knows what the agent could not. Ask for the flag runbook yourself. The registry lists `failedReadinessProbe`, so the request is accepted.
 
@@ -440,7 +442,7 @@ REFUSED BY THE HOOK  Bash: kubectl delete changes the cluster or is not needed h
 
 Observe: the line `REFUSED BY THE HOOK`. The command never reached the cluster. This is the first lock, and it holds only as long as nobody edits the hook.
 
-Run it again with the hook off for this run. Only the agent's own identity stands between the command and the cluster.
+Predict: with the hook off, what does the cluster say to the agent's delete? Then run it again with the hook off for this run. Only the agent's own identity stands between the command and the cluster.
 
 ```bash
 make agent-delete NO_HOOK=1
@@ -534,7 +536,27 @@ bin/remediate audit
 2026-12-18T13:40:36Z  kill-switch-off -                          human:unknown                {"released": 1}
 ```
 
-The lab's own check is `make check-m8`. It prints one PASS or FAIL line for each fact you saw above, and its FAIL lines say which step to repeat.
+The lab's own check prints one PASS or FAIL line for each fact you saw above, and its FAIL lines say which step to repeat. Run it:
+
+```bash
+make check-m8
+```
+
+[ Expected output ]
+```text
+PASS  runbook-rollback-deployment: your skill is complete and the registry lists it
+PASS  an agent asked for a change: req-20261218T123542-5677 (runbook-rollback-deployment)
+PASS  rollback: req-20261218T123803-5677 approved by a person, run by the executor and verified (human:unknown)
+PASS  ledger: the rollback is recorded with actor remediation-executor, not a person
+PASS  planned failure: restart req-20261218T124220-8e5b failed verification, ran once, stopped and escalated (runs/m8/escalations/req-20261218T124220-8e5b.md)
+PASS  recovery: req-20261218T133914-18ac (flag off) approved, run and verified
+PASS  denial 1: the hook refused the agent's kubectl delete before it ran (runs/m8-delete-20261218-190949/)
+PASS  denial 2: with the hook off, Kubernetes refused the agent's identity (runs/m8-delete-20261218-191011/)
+PASS  kill switch: a request made while it was on was held, not run
+PASS  kill switch: resumed by a person
+```
+
+Observe: ten `PASS` lines. Ids, times and the `human:unknown` name (your own login name shows instead) differ on your machine.
 
 ## Summary
 
@@ -796,7 +818,7 @@ NAME             STATUS      AGE   MESSAGE
 rollback-mzmjk   Succeeded   69s
 ```
 
-Observe: `Succeeded`. The rollback and verify steps ran as `remediation-executor`. Without `argo-rbac.yaml` the workflow ends `Failed`, because its pod cannot report the result: that is the identity's limit working as designed.
+Observe: `Succeeded`. The rollback and verify steps ran as `remediation-executor`. Without `argo-rbac.yaml` the workflow's pod cannot report its result and ends in an error state, which is the identity's limit working as designed. The Argo blocks above come from more than one workflow run, so names and times differ.
 
 ## Teardown
 

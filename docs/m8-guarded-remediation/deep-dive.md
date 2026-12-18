@@ -74,7 +74,7 @@ index 186b85a..0a5ad14 100644
 
 The diff is the whole change, and a reviewer reads it in seconds: one line of `RELEASE` goes back. Compare this with the dry-run of the lab. Both show the exact change before approval. The pull request also leaves a commit, a reviewer and a place to discuss, which a ledger entry does not.
 
-Now compare Git's main branch with the live Deployment. This is the drift check, and it only reads.
+Now compare Git's main branch with the live Deployment. This is the drift check, and it only reads. Commit ids and dates in the earlier blocks are those of the captured run; yours differ.
 
 ```bash
 git switch -q main
