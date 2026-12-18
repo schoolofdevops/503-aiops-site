@@ -51,6 +51,8 @@ Observe: the series climbs from about 8 to just over 20 MiB and stops on the day
 
 The settings of the forecast live in one file. Read it; you do not need to edit it. Two values matter now: `as_of_day` says which day is "today" in this story (42 days of history are visible, the other 21 are the future), and `limit_mib` is the limit the forecast measures against.
 
+Open it with `cat capacity/capacity.json` if you want to see all of it. The page shows an excerpt; the file has a few more keys (`service`, `series`, `unit`, `backtest`, `owner`).
+
 Filename: `capacity/capacity.json` (excerpt)
 
 ```json
@@ -66,7 +68,7 @@ Filename: `capacity/capacity.json` (excerpt)
 }
 ```
 
-Predict, then check: the model sees 42 of the 63 days and the store reaches 20 MiB on day 63. How many days from the last visible day will the forecast say it takes? Write down a number before you run it.
+Predict, then check: the model sees 42 of the 63 days and the store reaches 20 MiB on day 63. How many days from the last visible day will the forecast say it takes? Write down a number before you run it. A straight line through the last days gives about 21, so expect the model to disagree and look for why.
 
 Run the forecast. It fits ETS on the first 42 days, forecasts the next 30 with an 80 percent interval, and reports when the forecast meets the limit.
 
@@ -86,9 +88,9 @@ exhaustion date   2026-12-11
 written           evals/m7-forecast.json
 ```
 
-Observe: **time to exhaustion** has three numbers. The first is the day the forecast line meets the limit. The other two come from the edges of the interval: the earliest and the latest the model thinks it could be. Your numbers are the same as another learner's because the history and the model are fixed; on real data they change every day.
+Observe: **time to exhaustion** has three numbers. The first is the day the forecast line meets the limit. The other two come from the edges of the interval: the earliest and the latest the model thinks it could be. The point estimate (26.3 days) is later than the straight-line guess of about 21. Two things explain it. The model is an additive ETS with a weekly season, and the last visible day is a Sunday, the busiest day of the week, so it reads that last value as partly a weekend bump and not as the new level. It also smooths the trend over all 42 days instead of copying the slope of the last few. That is why you decide on the earliest edge, not on the point estimate. Your numbers are the same as another learner's because the history and the model are fixed; on real data they change every day.
 
-Draw it. The chart is an SVG file; open it in your browser.
+Draw it. The chart is an SVG file; open it in your browser. The `open` command is for macOS. On Linux use `xdg-open evals/m7-forecast.svg`; on Windows with WSL use `explorer.exe evals/m7-forecast.svg`; on any system you can also open the file path in a browser tab (File, Open).
 
 ```bash
 make forecast-chart
@@ -216,7 +218,7 @@ Now look at the future the forecast could not see. Draw the same chart again wit
 
 ```bash
 make forecast-chart TRUTH=1
-open evals/m7-forecast.svg
+open evals/m7-forecast.svg   # Linux: xdg-open; WSL: explorer.exe
 ```
 
 [ Expected output ]
@@ -333,6 +335,8 @@ scheduled: every 240 seconds, first fire now: capacity/review-job.sh
 log: runs/schedule.log
 ```
 
+The scheduler keeps running in the background after you close the shell, and it calls the agent each time it fires, so the sign-in (an exported `ANTHROPIC_API_KEY` or `operator/agent.env`) must be in place when it starts.
+
 The first run takes under a minute. Check the scheduler until the log shows `done 1`.
 
 ```bash
@@ -380,7 +384,7 @@ Evidence: the review proves nothing by itself. What proves it is that the number
 
 Predict, then check: after the limit moves, what will the next review say? Will it give a new date, or something else? Write down your answer before you read the review.
 
-Now the planned failure. Trip `valkeyMemoryPressure`. It sets the cart store's memory ceiling just below what it is using, with no eviction, so new cart writes can be refused. The target also places four orders so the cart service applies the change. Some orders may fail; that is the symptom.
+Now the planned failure. Trip `valkeyMemoryPressure`. It sets the cart store's memory ceiling just below what it is using, with no eviction, so new cart writes can be refused. The target also places four orders so the cart service applies the change. The orders may succeed or fail, and the status counts differ from run to run; what matters is that the flag is applied, which the `applied` line confirms, and the effect is checked next with `bin/capacity limit`.
 
 ```bash
 make fault-valkey
@@ -394,6 +398,8 @@ port-forward already forwarding on localhost:8080
 4 orders placed. HTTP status counts:
   4 200
 ```
+
+Observe: the status counts are point-in-time; on your run some or all of the four orders may fail, and a line may say `started` instead of `already forwarding`. Neither changes the lesson. The `applied` line is the one that matters.
 
 Look at the limit the way the agent will.
 
@@ -414,7 +420,7 @@ bin/capacity limit
 }
 ```
 
-Observe: `valkey_maxmemory_mib` is now above 0 and close to `used_memory_mib`, so `effective_limit_mib` is far below 20. No trend in the history led here: the series never moved toward this limit.
+Observe: the status line of a review rounds the limit to one decimal and the body to two, so the same limit can read 1.6 and 1.59. `valkey_maxmemory_mib` is now above 0 and close to `used_memory_mib`, so `effective_limit_mib` is far below 20. No trend in the history led here: the series never moved toward this limit.
 
 The scheduler fires again within the 240 seconds. The second fire comes 240 seconds after the first started, so expect to wait about three minutes after the fault. Check it, and read the review when the second run shows `done 2`.
 
@@ -593,5 +599,16 @@ bin/fault valkeyMemoryPressure off
 ```
 
 The reviews in `runs/m7/`, the forecast files in `evals/` and the finding stay on purpose: `make check-m7` reads them. `make catch-up-m7` clears only the reviews and the installed skill when you start the module again; `make reset-m7` clears the forecast files too.
+
+Last, stop the background port-forwards this lab started (Grafana on 3000, the cart store on 6379, the shop on 8080). Run `make stop`; it prints one word.
+
+```bash
+make stop
+```
+
+[ Expected output ]
+```text
+stopped
+```
 
 You will meet this again in modules 10 and 12.
