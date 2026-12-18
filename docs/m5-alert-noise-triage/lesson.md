@@ -10,7 +10,7 @@ Priya is the on-call lead, the engineer whose phone rings when production breaks
 
 Her pager did what it was told. Every service has rules, and each rule fires on its own symptom. When one call fails, every service near it has a bad minute, so every rule fires. The fault was one. The pages were dozens.
 
-In this module you take a prepared burst of 40 alerts and count what reaches a person. Then you bring it down in four steps: page on what users feel, let Alertmanager group and mute, correlate what is left into incidents, and let the agent triage one incident. To **triage** is to decide what is broken, how bad it is and who acts first. The **agent** is the headless Claude Code run from module 2: it reads data through **tool calls** (commands it is allowed to run), and a **hook**, a small script, checks every call before it runs. Last, you measure what you saved, and what you may have hidden.
+In this module you take a prepared burst of 40 alerts and count what reaches a person. Then you bring it down in four steps: page on what users feel, let Alertmanager group and mute, correlate what is left into incidents, and let the agent triage one incident. To **triage** is to decide what is broken, how bad it is and who acts first. The **agent** is the headless Claude Code run you set up in module 2 (the operator wrapper that `bin/operator` calls): it reads data through **tool calls** (commands it is allowed to run), and a **hook**, a small script, checks every call before it runs. Last, you measure what you saved, and what you may have hidden.
 
 This module needs the topology file `context/topology.json` and the change ledger from module 3, and the agent wrapper and findings idea from module 4. If you skipped them, run `make catch-up-m5` from the `labs/aiops-lab` folder. It rebuilds that starting state.
 
@@ -18,7 +18,7 @@ This module needs the topology file `context/topology.json` and the change ledge
 
 Think of a building with a smoke alarm in every room and no panel. A small fire in the kitchen sets off the kitchen, the hall, the stairs and the flat above. Four alarms, one fire, and nobody knows which room to run to.
 
-Your shop does the same. In the lab, `paymentUnreachable` gives checkout a wrong address for payment. Payment is healthy and shows no errors, only silence: its requests stop. Checkout fails, the frontend returns 500, the proxy in front returns 500, and latency rises on all three. Rules written per service see only their own service, so each fires, and each page says "something is wrong here", which is true and does not help.
+Your shop does the same. In the lab, `paymentUnreachable` gives checkout a wrong address for payment. Payment is healthy and shows no errors, only silence: its requests stop. Checkout fails, the frontend returns 500, the front proxy (the `frontend-proxy` service) returns 500, and latency rises on all three. Rules written per service see only their own service, so each fires, and each page says "something is wrong here", which is true and does not help.
 
 ```mermaid
 flowchart LR

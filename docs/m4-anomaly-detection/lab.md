@@ -789,12 +789,12 @@ Observe: at the lowest setting there are many false episodes. In the middle, the
 
 ## Teardown
 
-Remove what this lab changed on the cluster. The first line turns every flag off. The second scales `product-catalog` back to one pod and records it in the ledger. The third restarts the email pod, which frees the memory the leak held. The last stops the sampler and the port-forwards (the shop, Grafana and the sampler).
+Remove what this lab changed on the cluster. The first line turns every flag off. The second scales `product-catalog` back to one pod and records it in the ledger. The third restarts the email pod in the `shop` namespace (the `-n shop` is there so it works whatever default namespace your `kubectl` has), which frees the memory the leak held. The last stops the sampler and the port-forwards (the shop, Grafana and the sampler).
 
 ```bash
 bin/fault clear
 make undo-normal-deploy
-kubectl rollout restart deployment/email
+kubectl rollout restart deployment/email -n shop
 make stop
 ```
 

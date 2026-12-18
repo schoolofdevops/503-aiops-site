@@ -118,14 +118,13 @@ Waiting for deployment "alertmanager" rollout to finish: 0 out of 1 new replicas
 Waiting for deployment "alertmanager" rollout to finish: 0 out of 1 new replicas have been updated...
 Waiting for deployment "alertmanager" rollout to finish: 0 out of 1 new replicas have been updated...
 Waiting for deployment "alertmanager" rollout to finish: 0 out of 1 new replicas have been updated...
-Waiting for deployment "alertmanager" rollout to finish: 0 out of 1 new replicas have been updated...
 Waiting for deployment "alertmanager" rollout to finish: 0 of 1 updated replicas are available...
 deployment "alertmanager" successfully rolled out
 alertmanager started on localhost:9093
-localhost:9094 already answers
+sink started on localhost:9094
 ```
 
-The pod comes up in under 10 seconds when the images are already on the node. Rollout lines will repeat a different number of times on your machine. The two `started on localhost` lines are the port-forwards.
+The pod comes up in under 10 seconds when the images are already on the node. Rollout lines will repeat a different number of times on your machine. The two `started on localhost` lines are the port-forwards. If an earlier attempt left a port-forward running, a line reads `already forwarding on localhost:9093` or `localhost:9093 already answers` instead, which is just as good. Running `make alertmanager` again never starts a second port-forward.
 
 Check the pod. Both containers must be ready.
 
@@ -200,7 +199,7 @@ Three changes, in the order a team would make them. Grouping needs one edit. A s
 
 Open `correlate/alertmanager.yml` in your editor. In the `route:` block, put a `#` in front of `group_by: ['...']` and remove the `#` in front of the line under it. Save the file. This is the one edit of the lab.
 
-Filename: correlate/alertmanager.yml (the edit)
+Filename: correlate/alertmanager.yml (the edit: two lines of the file, each shown before with `-` and after with `+`; the comment at the end of the second line stays)
 
 ```diff
 -  group_by: ['...']
@@ -241,7 +240,7 @@ saved in evals/m5-noise.json (grouped)
 ```
 
 
-Observe: `silenced` is 6, and the 40 notifications fall to 5 because alerts of one journey travel together. Five is not three, because a group sends again every `group_interval` when new alerts join it: checkout notified twice (15 alerts, then 16) and `other` twice (2, then 4). That is correct behaviour, and it is why the next change pages on something else.
+Observe: the order of the five notifications can differ on your machine. `silenced` is 6, and the 40 notifications fall to 5 because alerts of one journey travel together. Five is not three, because a group sends again every `group_interval` when new alerts join it: checkout notified twice (15 alerts, then 16) and `other` twice (2, then 4). That is correct behaviour, and it is why the next change pages on something else.
 
 Now the rules. Read the page rule. The objective is that 99.9 percent of checkout requests succeed, so the **error budget** is the 0.1 percent allowed to fail. **Burn rate** is how many times faster than allowed the budget is being spent.
 
@@ -304,16 +303,13 @@ Predict: is a drop to a few notifications good on its own? Evidence: `evals/m5-n
 
 Two pages say users are hurt, in two journeys. They do not say where to start. The correlator in `correlate/correlate.py` reads the alerts that are still firing (silenced ones are left out, inhibited ones are kept) and links two alerts when all three hold: they started within `window_s` seconds, their services are at most `topology_hops` calls apart in `context/topology.json`, and they share at least `min_shared_terms` words of operation and error text. A chain of links makes an incident.
 
-Filename: correlate/correlate.json
+Filename: correlate/correlate.json (excerpt: the first four settings; the `stop_words` list that follows them in the file is not shown)
 
 ```json
-{
   "window_s": 180,
   "topology_hops": 1,
   "min_shared_terms": 0,
   "min_alerts": 2,
-  "stop_words": ["post", "get", "api", "13", "internal", "..."]
-}
 ```
 
 `min_shared_terms: 0` means the text test is off: time and topology alone link alerts. Predict: with time and topology alone, how many incidents will the correlator make from the alerts that are left? Run the correlator and score it. The score compares each incident with the truth of the burst (`data/seed/alert-burst.truth.json`), which only the scorer reads.
@@ -430,14 +426,14 @@ Filename: operator/skills-template/triage-incident/SKILL.md (the two sections yo
 ```markdown
 ## Evidence required
 
-TODO(you): list the evidence this skill must have before it names a failing call. Write three to five bullet points. ...
+TODO(you): replace this whole line with three to five bullet points: the evidence this skill must have before it names a failing call, and which command or field provides each (for example "the edge caller to callee in `calls_between_these_services`").
 
 ## Hand over when
 
-TODO(you): list the cases in which the skill must stop and hand the incident to a person instead of naming a failing call. ...
+TODO(you): replace this whole line with three to five bullet points: the cases in which the skill must stop and hand the incident to a person instead of naming a failing call, each one a condition you can check in the incident.
 ```
 
-Open the file and replace each `TODO(you)` paragraph with three to five bullets. Use what Part D showed you: the edge in the incident, the error text, the callee's own alerts, the recorded changes. A bullet names one thing the agent must have or one case it must stop on. Two examples of what a good bullet looks like (write your own, do not copy these):
+Open the file and replace each whole `TODO(you)` line with three to five bullets. Use what Part D showed you: the edge in the incident, the error text, the callee's own alerts, the recorded changes. A bullet names one thing the agent must have or one case it must stop on. Two examples of what a good bullet looks like (write your own, do not copy these):
 
 Filename: operator/skills-template/triage-incident/SKILL.md (example bullets, one per section)
 
@@ -477,7 +473,7 @@ bin/install-skill triage-incident
 installed operator/.claude/skills/triage-incident/SKILL.md (38 lines, 4 sections)
 ```
 
-If a `TODO(you)` line is left, the command refuses and prints `FAIL operator/skills-template/triage-incident/SKILL.md still has a TODO(you) line`; fill in the section and run it again.
+The line count depends on the bullets you wrote, so yours will differ; `4 sections` should match. If a `TODO(you)` line is left, the command refuses and prints `FAIL operator/skills-template/triage-incident/SKILL.md still has a TODO(you) line`; fill in the section and run it again.
 
 Predict: which call will the agent name as the failing one, and where will it say the fault was injected? Run the agent on the payment incident. The prompt gives it an incident id, not a pile of alerts. It can read the incident (`incidents show`), the topology and changes (`ctx`), and load this one skill. It cannot change anything.
 
@@ -496,7 +492,7 @@ cost: $0.1576   tokens in/out: 93768/2079   time: 25 s
 run folder: runs/m5-20261218-093714
 ```
 
-The `tool calls` line counts five calls and one refused: the agent tried a command with a shell operator, and the hook turned it down (`shell operators are not allowed`). That is the hook working. Your cost, token and time numbers will differ.
+The `tool calls` line counts the calls the agent made (five in this run; it can be six) and one refused: the agent tried a command with a shell operator, and the hook turned it down (`shell operators are not allowed`). That is the hook working. Your cost, token and time numbers will differ. So can `value`: it is the one number the agent read to support its answer (here a burn rate), and it varies between runs, so match the `verdict` and `service`, not the value.
 
 Read the answer. `failing_call` says which call, `injected_in` says in which service the fault sits, and `handover` says who takes it.
 
@@ -537,7 +533,7 @@ jq -r 'select(.seq) | "\(.seq) \(.tool) \(.input)"' $(ls -dt runs/m5-[0-9]*/ | h
 ```
 
 
-Observe: a `Skill` call first, then `incidents show`, then `ctx` calls for changes of the caller and the callee, then the owner. The refused call is not in this list because it never ran. Run the check for the whole lab.
+Observe: the list can be longer than this one (a last `StructuredOutput` line carries the answer itself) and the `Skill` line may or may not show `args`. Expect a `Skill` call first, then `incidents show`, then `ctx` calls for changes of the caller and the callee, then the owner. The refused call is not in this list because it never ran. Run the check for the whole lab.
 
 ```bash
 make check-m5
@@ -677,4 +673,12 @@ Observe: the newest chart at validation time shipped Keep 0.54.3. Install it wit
 
 ## Teardown
 
-Nothing has to be removed for module 6, which reads `runs/m5/incidents.json`, `evals/m5-noise.json` and the installed skill. The flag is already off. If you want the memory back, `make alertmanager-down` removes Alertmanager and the sink, and `make stop` ends the port-forwards.
+Nothing has to be removed for module 6, which reads `runs/m5/incidents.json`, `evals/m5-noise.json` and the installed skill. The flag is already off. If you want the memory back, `make alertmanager-down` removes Alertmanager and the sink, and `make stop` ends the port-forwards, including the ones that restart themselves.
+
+Your two edits are still in the files: `group_by: ['journey']` in `correlate/alertmanager.yml` and `"min_shared_terms": 1` in `correlate/correlate.json`. To repeat the lab from its starting rules, put both files back. This does not touch your skill, which lives in `operator/skills-template/`. Run it from the `aiops-lab` folder.
+
+```bash
+git checkout -- correlate/alertmanager.yml correlate/correlate.json
+```
+
+It prints nothing. Run `git status --short correlate` afterwards: it should print nothing either.
