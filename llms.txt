@@ -34,8 +34,8 @@
 ## M6 · Root Cause Analysis: Root Cause Analysis and Incident History
 
 - [Lesson: Root Cause Analysis and Incident History](https://schoolofdevops.github.io/503-aiops-site/docs/m6-root-cause-analysis/lesson.md)
-- [Lab: Root Cause Analysis and Incident History](https://schoolofdevops.github.io/503-aiops-site/docs/m6-root-cause-analysis/lab.md)
-- [Deep Dive: Root Cause Analysis and Incident History](https://schoolofdevops.github.io/503-aiops-site/docs/m6-root-cause-analysis/deep-dive.md)
+- [Investigate a root cause with evidence](https://schoolofdevops.github.io/503-aiops-site/docs/m6-root-cause-analysis/lab.md)
+- [Deep Dive: Causal Inference for Operations](https://schoolofdevops.github.io/503-aiops-site/docs/m6-root-cause-analysis/deep-dive.md)
 ## M7 · Capacity Forecasting: Capacity Forecasting and Scheduled Agent Runs
 
 - [Lesson: Capacity Forecasting and Scheduled Agent Runs](https://schoolofdevops.github.io/503-aiops-site/docs/m7-capacity-forecasting/lesson.md)
