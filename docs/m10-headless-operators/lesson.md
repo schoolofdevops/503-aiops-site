@@ -6,6 +6,8 @@
 
 **Milestone:** An alert starts the agent with no human typing, and the operator installs as one bundle.
 
+<Slides src="decks/m10-headless-operators.html" title="M10 — Headless Operators, Alert Triggers and Subagents" />
+
 Three terms first. The **agent** is the headless Claude Code run that reads the shop's data through allowed commands. A **skill** is a short written procedure the agent loads and follows. A **hook** is a small script that runs before each command the agent tries and can refuse it. The **operator** is this course's name for the whole agent setup: the agent, its skills, its hooks and the commands it may call. It is not a person and not a Kubernetes operator.
 
 This module needs the shop, the ITSM (the service-desk tool that keeps incident and change records) and the rollback runbook (the written procedure for one fix) from module 9, and Alertmanager (the tool that groups alerts and sends notifications) and the sink (the local receiver where pages land) from module 5. If you skipped them, `make catch-up-m10` from the `labs/aiops-lab` folder rebuilds that starting state.
@@ -61,7 +63,7 @@ A casualty doctor calls the radiologist for one picture and gets one report back
 
 Claude Code defines a subagent as a Markdown file with a name, a description and a tool list. The module's design has two: `triage` reads the incident, the recorded changes and the owners, and `rca` (root cause analysis) finds the root cause from the triage summary. A single agent does both in one conversation.
 
-The split helps for three reasons. Root cause work reads a lot, and a separate context keeps the main conversation short. Each specialist has fewer tools to misuse. And two short prompts are easier to test than one long one. It hurts when every hand-over loses detail, each subagent pays its own start-up, and the main agent repeats a claim the subagent did not support. So the module measures: the same incidents, the same tool surface, one agent against two subagents, and four columns. Accuracy, unsupported claims (statements with no evidence that opens), tokens (the units a model reads and writes, which cost money) and seconds. Keep the design the numbers support, and on three incidents that is a small claim.
+The split helps for three reasons. Root cause work reads a lot, and a separate context keeps the main conversation short. Each specialist has fewer tools to misuse. And two short prompts are easier to test than one long one. It hurts when every hand-over loses detail, each subagent pays its own start-up, and the main agent repeats a claim the subagent did not support. So the module measures: the same incidents, the same tool surface, one agent against two subagents, and four columns. Accuracy, unsupported claims (statements with no evidence that opens), tokens (the units a model reads and writes, which cost money) and seconds. Keep the design the numbers support, and on two incidents that is a small claim.
 
 One safety point. A subagent's tools are a list of tool names, and `Bash` is one name, so the command-level rule stays in the pre-tool hook, which checks subagent calls too.
 
