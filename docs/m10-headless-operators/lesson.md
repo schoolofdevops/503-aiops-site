@@ -1,9 +1,5 @@
 # Lesson: Headless Operators, Alert Triggers and Subagents
 
-{/* DRAFT: authored offline on 2026-12-18. Nothing here has run against the cluster or a model. */}
-
-# Headless Operators, Alert Triggers and Subagents
-
 **Milestone:** An alert starts the agent with no human typing, and the operator installs as one bundle.
 
 <Slides src="decks/m10-headless-operators.html" title="M10 — Headless Operators, Alert Triggers and Subagents" />
@@ -18,11 +14,11 @@ Priya reviewed the sale-weekend timeline. "The payment alert fired at the start 
 
 An agent that waits for someone to type is a faster search box. The job of this module is to take the person out of the start, and to keep them in the decision. A **headless** run is an agent run with no terminal and nobody watching: `claude -p` starts it from a script, and it prints one result and exits. The alert starts it. The approval stays with a person.
 
-Taking the person out of the start raises three problems. Who may start a run? What happens when a run fails unseen? And how does another team install the operator, a set of skills, hooks and subagents, without copying folders by hand?
+Taking the person out of the start raises three problems: who may start a run, what happens when a run fails unseen, and how another team installs the operator without copying folders by hand.
 
 ## Doorbell and receptionist — webhook, queue and duplicates
 
-Think of a clinic. A doorbell rings when a patient arrives. A receptionist decides what happens: is this person known, already being seen, or should they wait? The doorbell does not treat anyone.
+Think of a clinic. A doorbell rings when a patient arrives. A receptionist decides what happens: is this person known, already being seen, or should they wait? The doorbell treats nobody.
 
 Alertmanager is the doorbell. A **webhook** is its way of calling a program: it sends an HTTP POST with the alerts as JSON. The receptionist is a small receiver on your machine, `headless/receiver.py`, and it does five things in a fixed order.
 
@@ -39,17 +35,17 @@ flowchart LR
   W -->|limit hit, no answer| HO[Hand-off note and ticket]
 ```
 
-Look at the second arrow from Alertmanager. The page goes to the on-call receiver on its own path, so if the agent fails the page still arrives.
+The page goes to the on-call receiver on its own path, so if the agent fails the page still arrives.
 
 ## A bounded shift — limits, a required answer and a hand-off
 
-A night nurse works a fixed shift and writes a handover note, whatever happened. An agent run needs the same.
+A night nurse works a fixed shift and writes a handover note, whatever happened. So does an agent run.
 
-Four limits end a run, and each one is a flag or a setting. A turn limit (`--max-turns`) stops the loop of model calls and tool calls; each round of one model call and the tool call it asks for is a turn. A cost limit (`--max-budget-usd`) stops it by spend. A time limit is yours: the wrapper kills the process after `TIMEOUT_S` seconds. The fourth is the **answer format**: `--json-schema` makes the run return a verdict, a summary and a list of evidence, in a field called `structured_output`. A run that ends without one has no answer, and the receiver does not guess.
+Four limits end a run, and each one is a flag or a setting. A turn limit (`--max-turns`) stops the loop; a turn is one pass in which the model answers and any tool calls it asks for run. A cost limit (`--max-budget-usd`) stops it by estimated spend, so a run can pass it slightly. A time limit is yours: the wrapper kills the process after `TIMEOUT_S` seconds. The fourth is the **answer format**: `--json-schema` makes the run return a verdict, a summary and a list of evidence, in a field called `structured_output`. A run that ends without one has no answer, and the receiver does not guess.
 
-The receiver treats four outcomes the same way. No answer file, an answer that fails the schema check, a verdict of `not_enough_evidence`, or a timeout: each is a **hand-off**. The receiver writes a note with the reason, opens an incident that starts "agent did not complete", and stops. It does not retry, because a retry on a timeout doubles the cost of a problem it does not understand. A person takes the ticket. In the lab you force this with `TIMEOUT_S=5`.
+The receiver treats four outcomes the same way. No answer file, an answer that fails the schema check, a verdict of `not_enough_evidence`, or a timeout: each is a **hand-off**. The receiver writes a note with the reason, opens an incident that starts "agent did not complete", and stops. It does not retry: a retry on a timeout doubles the cost of a problem it does not understand. A person takes the ticket. In the lab you force this with `TIMEOUT_S=5`.
 
-The same run works on Codex, another coding agent: `AGENT=codex` swaps the command. It has no per-call hook, so the protection is its read-only sandbox (an environment that blocks writes) plus a clean-up of its output, and its limit flags differ.
+The same run works on Codex, another coding agent: `AGENT=codex` swaps the command. Codex has its own tool hooks, but this lab sets none up for it, so the protection there is its read-only sandbox (an environment that blocks writes) plus a clean-up of its output.
 
 :::tip[Where you will use this]
 
@@ -63,13 +59,13 @@ A casualty doctor calls the radiologist for one picture and gets one report back
 
 Claude Code defines a subagent as a Markdown file with a name, a description and a tool list. The module's design has two: `triage` reads the incident, the recorded changes and the owners, and `rca` (root cause analysis) finds the root cause from the triage summary. A single agent does both in one conversation.
 
-The split helps for three reasons. Root cause work reads a lot, and a separate context keeps the main conversation short. Each specialist has fewer tools to misuse. And two short prompts are easier to test than one long one. It hurts when every hand-over loses detail, each subagent pays its own start-up, and the main agent repeats a claim the subagent did not support. So the module measures: the same incidents, the same tool surface, one agent against two subagents, and four columns. Accuracy, unsupported claims (statements with no evidence that opens), tokens (the units a model reads and writes, which cost money) and seconds. Keep the design the numbers support, and on two incidents that is a small claim.
+The split helps for three reasons. Root cause work reads a lot, and a separate context keeps the main conversation short. Each specialist has fewer tools to misuse. And two short prompts are easier to test than one long one. It hurts when every hand-over loses detail, each subagent pays its own start-up, and the main agent repeats a claim the subagent did not support. So the module measures one agent against two subagents on the same incidents and tool surface, in four columns: accuracy, unsupported claims (statements with no evidence that opens), tokens (the units a model reads and writes, which cost money) and seconds. Keep the design the numbers support, and on two incidents that is a small claim.
 
 One safety point. A subagent's tools are a list of tool names, and `Bash` is one name, so the command-level rule stays in the pre-tool hook, which checks subagent calls too.
 
 ## A toolbox with a label — the operator as one plugin
 
-Think of a toolbox with a label on the lid that lists every tool inside. Without the label, nobody can say what is in the box or whether a tool is missing. By now the operator is a set of loose parts: skill folders, a hooks script, an agent definition, an instructions file and a list of commands. Another team cannot tell how it fits together, and Marcus cannot review what he cannot list. A plugin is the box with its label.
+Think of a toolbox with a label on the lid that lists every tool inside. Without it, nobody can say what is inside or what is missing. By now the operator is a set of loose parts: skill folders, a hooks script, an agent definition, an instructions file and a list of commands. Another team cannot tell how it fits together, and Marcus cannot review what he cannot list. A plugin is the box with its label.
 
 A Claude Code **plugin** is a folder that Claude Code loads as one unit. A manifest (a small file that describes it) at `.claude-plugin/plugin.json` gives it a name and a version. The skills sit under `skills/`, the subagents under `agents/`, and the hooks in `hooks/hooks.json`, which refers to its own scripts through `${CLAUDE_PLUGIN_ROOT}`. Plugin skills get the plugin name as a prefix, as in `aiops-operator:triage-incident`, so two plugins can share a skill name. A plugin is installed from a **marketplace**, a catalog file that says where each plugin is. It can be a folder or a repository, so a team can host its own.
 
@@ -91,9 +87,7 @@ Send the same webhook again and the receiver records a duplicate and starts noth
 
 ## It comes back later
 
-The receiver and the plugin are what module 11 governs. Module 12 runs this chain from the first alert to the last ticket as the capstone. The deep dive covers when a team needs an agent SDK (a code library for building agents), a managed agent or an agent as a Kubernetes resource (a custom object that runs it) instead of a shell script.
-
-You will meet this again in modules 11 and 12.
+Module 11 governs the receiver and the plugin. Module 12 runs this chain end to end as the capstone. The deep dive covers when a team needs an agent SDK (a code library for building agents), a managed agent or an agent as a Kubernetes resource (a custom object that runs it) instead of a shell script.
 
 ## 60-second recap card
 

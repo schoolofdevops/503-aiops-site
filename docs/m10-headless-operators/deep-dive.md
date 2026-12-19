@@ -84,7 +84,7 @@ flowchart TB
 
 **A hosted agent.** Managed Agents runs the agent loop for you in a cloud sandbox, or in a sandbox you host, and you reach it by API. You give up control of where the loop runs and gain someone else running it. It fits when you cannot run a long-lived worker with a sandbox, and the data you send is allowed to leave.
 
-**An agent as a cluster object.** Projects such as kagent describe an agent as a Kubernetes resource and run it as a pod, and the A2A protocol (agent to agent) lets one agent call another over HTTP with a published description. The cluster then gives you what it gives any workload: a service account per agent, network policy, audit of the API calls, rollout and rollback. It fits when the platform team already operates everything as manifests and wants agents under the same controls. The cost is a new control plane to learn and keep current.
+**An agent as a cluster object.** Projects such as kagent describe an agent as a Kubernetes resource that a controller manages, and the A2A protocol (agent to agent) lets one agent call another over HTTP with a published description. The cluster then gives you what it gives any workload: a service account per agent, network policy, audit of the API calls, rollout and rollback. It fits when the platform team already operates everything as manifests and wants agents under the same controls. The cost is a new control plane to learn and keep current.
 
 ## Which one, and when
 

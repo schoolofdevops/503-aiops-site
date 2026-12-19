@@ -6,13 +6,13 @@ Three pieces are new. The **receiver** (`headless/receiver.py`) is a small web s
 
 Milestone: An alert starts the agent with no human typing, and the operator installs as one bundle.
 
-Time: about 25 minutes for the core path. Optional sections: about 2 minutes for Codex, 5 for the live subagent comparison (about $1 in model cost for two incidents).
+Time: about 25 minutes for the core path (an estimate; the author's commands took about 3 minutes plus the waits). Optional sections: Codex ended within seconds on the author's machine, and the live subagent comparison took about 3 to 4 minutes per batch (about $1 in model cost for two incidents).
 
 ## Before you start
 
-- **Environment.** The kind cluster `aiops` with the shop, telemetry, the executor and the ITSM stub from module 9. If you skipped them, run `make catch-up-m10` from the `labs/aiops-lab` folder. It rebuilds that state, starts the ITSM, installs the skills and Alertmanager from module 5, and clears earlier module 10 results. It takes a few minutes.
+- **Environment.** The kind cluster `aiops` with the shop, telemetry, the executor and the ITSM stub from module 9. If you skipped them, run `make catch-up-m10` from the `labs/aiops-lab` folder. It rebuilds that state, starts the ITSM, installs the skills and Alertmanager from module 5, and clears earlier module 10 results. With the release undo before it, it took 83 seconds on the author's machine.
 - **Memory.** The receiver is a Python process of a few megabytes (about 24 MB resident when idle on the author's machine). It runs one agent at a time, so the machine runs the same load as in module 9.
-- **Usage.** One triggered run calls a model through the agent CLI. The limits of the run are 20 turns (a turn is one model call plus the tool call it asks for), 240 seconds and $1.00 (set in `headless/receiver.py`, changed with `MAX_TURNS`, `TIMEOUT_S` and `MAX_BUDGET_USD`). The triggered run in Part B took 14 turns, about a minute and about $0.21 on the author's machine, one pass; yours will differ with the model and the state of the shop. With no `claude` or `codex` command (the agent's command-line program) or no sign-in, the run ends in a hand-off, which is also part of this lab. Sign-in is the same as in module 8. The receiver hands its own environment to the agent, so start it (`make headless-up`) in the shell where `claude` works, with your API key exported there if you use one.
+- **Usage.** One triggered run calls a model through the agent CLI. The limits of the run are 20 turns (a turn is one pass of the agent's loop: the model answers and any tool calls it asks for run; the final answer counts as one more), 240 seconds and $1.00 (set in `headless/receiver.py`, changed with `MAX_TURNS`, `TIMEOUT_S` and `MAX_BUDGET_USD`; the cost limit is the agent's own estimate, so a run can pass it slightly). The triggered run in Part B took 14 turns, about a minute and about $0.21 on the author's machine, one pass; yours will differ with the model and the state of the shop. With no `claude` or `codex` command (the agent's command-line program) or no sign-in, the run ends in a hand-off, which is also part of this lab. Sign-in is the same as in module 8. The receiver hands its own environment to the agent, so start it (`make headless-up`) in the shell where `claude` works, with your API key exported there if you use one.
 - **Evidence.** The proof that each step worked is a printed line or a record: `queued`, `duplicate`, an incident opened by `agent:m10-...`, a change request that nobody approved, `handed-off`. The last step reads them all.
 
 Work from the `aiops-lab` folder of the labs repository and stay there. This block moves there, makes `shop` the default namespace and forwards the shop's front door to `localhost:8080`, which the probe needs. Run it once.
@@ -145,6 +145,8 @@ watching the probe of product-catalog, log in runs/m10/probe.log
 
 Alertmanager waits 5 seconds to group, then sends. Wait about half a minute and read the page, as the on-call engineer's receiver got it.
 
+While you wait, open the saved webhook the receiver will get, `runs/m10/webhooks/001.json`, once it appears (`ls runs/m10/webhooks/`). Find the two labels the receiver reads, `alertname` and `service`, and the `summary` text it never puts in the prompt.
+
 ```bash
 bin/headless sink
 ```
@@ -155,7 +157,9 @@ RECEIVER STATUS     ALERT                  SERVICE
 oncall   firing     ServiceProbeFailing    product-catalog
 ```
 
-The same notification also went to the receiver. Look at the receiver's job list. The first line of the table is the run starting; repeat the command until the state is `done`. A run takes one to three minutes.
+The same notification also went to the receiver. Predict before you look: nobody typed a prompt, so who started this run, and what will the incident record name as its author?
+
+Look at the receiver's job list. The first line of the table is the run starting; repeat the command until the state is `done`. The author's run took 58.7 seconds; yours depends on the model and the shop.
 
 ```bash
 make jobs
@@ -234,11 +238,15 @@ run folder: runs/m10-20261219-083427
      {"stdout": "CHG0030001 change_request new\n short_description runbook-rollback-deployment for product-catalog\n incident INC0010001\n approval requested\n u_request req-20261219T030511-0872\n u_runbook runbook-rollback-deployment\
 ```
 
+Read the second column, the call names, not the JSON under them. Calls 4, 5 and 8 write to the ITSM (the incident, the attachment, the change request), and call 9 is the refused `change run`. Your run may make its calls in a different order or number.
+
 The evidence that this part worked is the incident list, the change list and the author of the record. A job line that says `done` alone is a claim.
 
 ## Part C: Send the same alert again
 
-Alertmanager sends the same notification again whenever its repeat interval passes, and on a restart it can send it twice. The receiver must not start a second run, and not a second incident. Send the first webhook again, exactly as it came. Every webhook the receiver gets is saved under `runs/m10/webhooks/`.
+Alertmanager sends the same notification again whenever its repeat interval passes, and the same alert can arrive twice by other routes, such as a replay or a second sender. The receiver must not start a second run, and not a second incident. Send the first webhook again, exactly as it came. Every webhook the receiver gets is saved under `runs/m10/webhooks/`.
+
+Predict: what does the receiver do with the same webhook, a second run, a second incident or nothing?
 
 ```bash
 make replay-webhook
@@ -280,6 +288,8 @@ receiver stopped
 receiver on 0.0.0.0:9095, token in runs/m10/receiver.token, services: cart, product-catalog
 ```
 
+Predict: with only 5 seconds, what happens to the run, to the incident list and to the page?
+
 Send the saved webhook again. This time the receiver treats it as new.
 
 ```bash
@@ -292,7 +302,7 @@ replaying runs/m10/webhooks/001.json
 {"status": "queued", "job": "job-003"}
 ```
 
-Wait about 20 seconds. The run starts, the agent is stopped at 5 seconds, and the receiver turns that into a hand-off. The restart emptied the table, so only the new job is listed; its number continues from the webhooks saved on disk.
+Wait a few seconds, then list the jobs; repeat until the state changes. The run starts, the agent is stopped at 5 seconds, and the receiver turns that into a hand-off. The restart emptied the table, so only the new job is listed; its number continues from the webhooks saved on disk.
 
 ```bash
 make jobs
@@ -324,7 +334,7 @@ INC0010003  new          product-catalog  agent did not complete: ServiceProbeFa
 INC0010004  new          product-catalog  agent did not complete: ServiceProbeFailing
 ```
 
-Observe: the ticket says the agent did not complete and names the reason, and a person takes it. The list may also hold tickets from earlier hand-offs in your own runs. The receiver is not an agent run and not a person, so it signs its ticket with its own name. Look at the newest one.
+Observe: the ticket says the agent did not complete and names the reason, and a person takes it. How many hand-off tickets your list holds depends on how often you ran this part; on a fresh ITSM there is one. The captures on this page come from different passes of the author's run, so the incident numbers in them do not line up from block to block. The receiver is not an agent run and not a person, so it signs its ticket with its own name. Look at the newest one, the last number in your list.
 
 ```bash
 bin/itsm incident show $(bin/itsm incident list | tail -1 | cut -d" " -f1) | head -4
@@ -338,7 +348,7 @@ INC0010005  incident  new
   sys_created_by     service:alert-receiver
 ```
 
-Observe: `sys_created_by` is `service:alert-receiver`. An auditor can tell a ticket the receiver opened from one an agent run opened (`agent:m10-...`) and from one a person opened (`human:...`). Check the page, too. The sink still holds the page for this alert, sent whatever the agent did.
+Observe: `sys_created_by` is `service:alert-receiver`. The incident number is whatever came last in your list. An auditor can tell a ticket the receiver opened from one an agent run opened (`agent:m10-...`) and from one a person opened (`human:...`). Check the page, too. The sink still holds the page for this alert, sent whatever the agent did.
 
 ```bash
 bin/headless sink
@@ -378,7 +388,11 @@ A **subagent** is a second agent that the main agent starts for one job. It has 
 }
 ```
 
-Both designs run on the **same tool surface** (`SURFACE=duo`) and the same hook. The only difference is `AGENTS_FILE=headless/agents.json`, which gives the main agent the two subagents. The hook still checks every Bash call a subagent makes, so a subagent cannot do more than the surface allows. The prepared comparison below was run live on the first two module 5 incidents, one agent and two subagents, on the same questions. For the subagent design the question adds one sentence that asks the main agent to hand the triage and the root cause to the two subagents; without it the main agent did the work itself and no subagent started. Read the table.
+Both designs run on the **same tool surface** (`SURFACE=duo`) and the same hook. The only difference is `AGENTS_FILE=headless/agents.json`, which gives the main agent the two subagents. The hook still checks every Bash call a subagent makes, so a subagent cannot do more than the surface allows. The prepared comparison below was run live on the first two module 5 incidents, one agent and two subagents, on the same questions. For the subagent design the question adds one sentence that asks the main agent to hand the triage and the root cause to the two subagents; without it the main agent did the work itself and no subagent started.
+
+Predict: on two incidents, which design gets more answers right, and which costs more?
+
+Read the table.
 
 ```bash
 make subagent-table
@@ -566,26 +580,19 @@ job-004   handed-off  product-catalog  4         no answer.json: the run hit its
 
 Observe: the run ended in a hand-off within seconds, with no `answer.json`. On the author's machine (Codex CLI 0.174.0) the run folder shows why: Codex refused the answer schema the `itsm` surface sends (`Invalid schema for response_format ... 'required' is required to be supplied and to be an array including every key in properties`), so the model never ran. The receiver did what it should do with a run that cannot answer: wrote the note and opened the ticket. Your Codex version may accept the schema. Read `agent-result.json` in the run folder of your job to see which it is.
 
-Observe three differences that matter when it does run. Codex reads its settings from `AGENTS.md` and its own config, not from the Claude Code plugin. The redaction hook does not run for Codex, so its tool calls are read from its event stream and secrets are removed after the fact. And the sandbox is a read-only mode of the CLI, not the per-call allowlist you have for Claude Code. Put the normal receiver back with `make headless-down` and `make headless-up`.
+Observe three differences that matter when it does run. Codex reads its instructions from `AGENTS.md` and its settings from its own config file, not from the Claude Code plugin. Codex has its own pre-tool and post-tool hooks, but this lab sets up no hook for Codex, so the redaction hook is not applied there: its tool calls are read from its event stream and secrets are removed after the fact. And the protection in this lab is the read-only sandbox of the CLI, not the per-call allowlist you have for Claude Code. Put the normal receiver back with `make headless-down` and `make headless-up`.
 
 ## Optional: Run the subagent comparison live
 
-The prepared table came from one batch. Make your own on the same incidents. It runs each incident twice (one agent, two subagents), up to three incidents. Two incidents (`INCIDENTS=2`) are four runs: about 5 minutes and about one dollar of model cost on the author's machine, and the subagent runs cost more than the single ones. Each run stops at `MAX_BUDGET_USD`; set it to 0.50 for this batch if you want a hard cap (`MAX_BUDGET_USD=0.50 make subagent-compare INCIDENTS=2`), and a run that hits it counts as not correct.
+The prepared table came from one batch. Make your own on the same incidents. It runs each incident twice (one agent, two subagents), up to three incidents. Two incidents (`INCIDENTS=2`) are four runs. On the author's machine the first batch of four runs cost $1.02 and the two designs cost the same, $0.48 each in the table; the two batches took about 3 and 4 minutes. Each run stops at `MAX_BUDGET_USD`; set it to 0.50 for this batch if you want a cap (`MAX_BUDGET_USD=0.50 make subagent-compare INCIDENTS=2`), and a run that hits it counts as not correct. The cap is the agent's own estimate of spend, so a run can pass it slightly.
+
+Run the comparison. It prints one line per run while it works; those lines depend on your model and your runs, so they are not shown here. Wait for it to return.
 
 ```bash
 make subagent-compare INCIDENTS=2
 ```
 
-[ Expected output ]
-```text
-inc-1 subagents: no or wrong answer
-note: no subagent started in this run; the row is one agent
-inc-2 subagents: no or wrong answer
-your runs: 2 incidents, same tool surface, same question
-design     runs  correct   unsupported  tokens    seconds  cost
-single     2     1/2       0 of 7       406790    47       $0.48
-subagents  2     0/2       0 of 3       72363     78       $0.48
-```
+Then print your table.
 
 ```bash
 make subagent-table
