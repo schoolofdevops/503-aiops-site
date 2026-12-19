@@ -1,6 +1,6 @@
 # Deep Dive: Compliance mapping for operations agents
 
-{/* DRAFT: authored offline on 2026-12-18. The framework references and dates below are from the author's reading and from secondary sources: they need a fact-check against the primary texts before publication. */}
+{/* FACT-CHECK PENDING: the framework references and dates below are from the author's reading and secondary sources, and need a check against the primary texts. The commands and outputs on this page were run on 2026-12-19. */}
 
 # Deep Dive: Compliance mapping for operations agents
 
@@ -32,10 +32,19 @@ Read the map by one framework. This prints each control with its SOC 2 criteria,
 bin/control-map --framework soc2
 ```
 
-Expected output:
+[ Expected output ]
 
 ```text
-<expected output — folded in during live lab validation>
+id  control                                                                soc2
+C1  Only read tools and named skills reach the agent (allowlist in the p   CC6.1
+C2  The agent runs as a read-only identity, so Kubernetes refuses a writ   CC6.1, CC6.3
+C3  Secrets are removed from tool results before the model sees them       CC6.7
+C4  Only listed runbooks can run, only after a person approves the exact   CC8.1
+C5  Every tool call, denial, request and approval is written to a log wi   CC7.2
+C6  A skill is installed only if its hash matches the one a person revie   CC8.1
+C7  Every claim in an answer must open and quote its source                CC7.2
+C8  Fixed replays tell an input shift from a detector or agent regressio   (no mapping: a gap or a row to add)
+8 controls, 1 with no soc2 mapping
 ```
 
 The row with no mapping is not a failure. It may be a control that this framework does not ask about, or a gap you should explain. Here C8, the fixed replays for drift, has no SOC 2 criterion in the map. Look at the same map by the EU AI Act.
@@ -44,10 +53,19 @@ The row with no mapping is not a failure. It may be a control that this framewor
 bin/control-map --framework eu_ai_act
 ```
 
-Expected output:
+[ Expected output ]
 
 ```text
-<expected output — folded in during live lab validation>
+id  control                                                                eu_ai_act
+C1  Only read tools and named skills reach the agent (allowlist in the p   Art. 14, Art. 15
+C2  The agent runs as a read-only identity, so Kubernetes refuses a writ   Art. 15
+C3  Secrets are removed from tool results before the model sees them       Art. 15
+C4  Only listed runbooks can run, only after a person approves the exact   Art. 14
+C5  Every tool call, denial, request and approval is written to a log wi   Art. 12
+C6  A skill is installed only if its hash matches the one a person revie   Art. 15
+C7  Every claim in an answer must open and quote its source                Art. 13
+C8  Fixed replays tell an input shift from a detector or agent regressio   Art. 15
+8 controls, 0 with no eu_ai_act mapping
 ```
 
 The articles used here are the ones that matter for an operations agent: record-keeping (Article 12), transparency to the people who use the system (13), human oversight (14) and accuracy, robustness and cybersecurity (15). Whether an operations agent is a high-risk system at all is a legal classification, which depends on what it is used for. The map does not decide that. It prepares the evidence for whichever answer you get.
@@ -56,10 +74,19 @@ The articles used here are the ones that matter for an operations agent: record-
 bin/control-map --framework iso42001
 ```
 
-Expected output:
+[ Expected output ]
 
 ```text
-<expected output — folded in during live lab validation>
+id  control                                                                iso42001
+C1  Only read tools and named skills reach the agent (allowlist in the p   Clause 8
+C2  The agent runs as a read-only identity, so Kubernetes refuses a writ   Clause 8
+C3  Secrets are removed from tool results before the model sees them       Clause 8
+C4  Only listed runbooks can run, only after a person approves the exact   Clause 8
+C5  Every tool call, denial, request and approval is written to a log wi   Clause 9
+C6  A skill is installed only if its hash matches the one a person revie   Clause 8
+C7  Every claim in an answer must open and quote its source                Clause 9
+C8  Fixed replays tell an input shift from a detector or agent regressio   Clause 9, Clause 10
+8 controls, 0 with no iso42001 mapping
 ```
 
 ISO/IEC 42001 is a management-system standard, like ISO 27001. It asks for a system that plans, operates, measures and improves, so the map points at its clauses 8 (operation), 9 (performance evaluation) and 10 (improvement) rather than at single technical controls.
@@ -76,10 +103,17 @@ A control with no evidence after six months is a claim. The retention column say
 jq -r '.controls[] | [.id, .owner, .retention] | @tsv' security/control-map.json
 ```
 
-Expected output:
+[ Expected output ]
 
 ```text
-<expected output — folded in during live lab validation>
+C1	platform team	keep while the hook is in use; every change reviewed
+C2	platform team	keep while the identity is in use
+C3	security engineer	keep the rule file for the life of the agent
+C4	change approver	approvals and refusals: 1 year (example)
+C5	SRE on call	run folders: 90 days (example)
+C6	platform team	lock file in version control, reviewed in the pull request
+C7	service owner	answers kept with the incident record
+C8	AIOps engineer	baseline replaced on every accepted change; old ones kept 1 year (example)
 ```
 
 Every retention in the file is an example. An organisation sets its own, and some regimes set a floor: for deployers of high-risk systems the AI Act asks for automatically generated logs to be kept for a period appropriate to the purpose and at least six months, unless other law says otherwise. Check the current text.

@@ -1,9 +1,5 @@
 # Lesson: Governance, Security and Model Drift
 
-{/* DRAFT: authored offline on 2026-12-18. Nothing here has run against the cluster or a model. */}
-
-# Governance, Security and Model Drift
-
 **Milestone:** An injection is stopped and logged, a tampered skill is caught, and a regression is identified by type.
 
 Terms used here. The **agent** is the headless Claude Code run that reads the shop's data through allowed commands, and a **model** is the language model that decides what it does next. A **skill** is a short written procedure the agent loads and follows. A **hook** is a small script that runs before each command the agent tries and can refuse it. The **operator** is this course's name for the whole agent setup: the agent, its skills, its hooks and its commands. It is not a person and not a Kubernetes operator. A **detector** (module 4) is a program that spots unusual metric behaviour, and a **finding** is the record it writes when it fires.
