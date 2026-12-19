@@ -573,9 +573,10 @@ The file `capacity/hosted-prompt.md` holds the prompt. It names the CSV, the lim
 
 ## Teardown
 
-Stop the scheduler and turn the fault off. The cart service lifts the ceiling a few seconds after the flag changes, so the block waits 30 seconds before it asks again. Then confirm the cart store has no memory ceiling.
+Stop the scheduler and turn the fault off. The cart service lifts the ceiling a few seconds after the flag changes, so the block waits 30 seconds before it asks again. Then confirm the cart store has no memory ceiling. The first line makes sure the cart-store forward on `localhost:6379` is up, because `bin/capacity limit` reads through it; it prints `valkey started` or `valkey already forwarding`. `make schedule-stop` prints `schedule stopped`, or `no schedule running` if it was already stopped, as in this capture.
 
 ```bash
+make valkey-forward
 make schedule-stop
 make fault-valkey-clear
 sleep 30
@@ -584,9 +585,10 @@ bin/capacity limit
 
 [ Expected output ]
 ```text
-schedule stopped
+valkey started on localhost:6379
+no schedule running
 bin/fault valkeyMemoryPressure off
-2026-12-18T10:40:00Z fault valkeyMemoryPressure off applied
+2026-12-19T01:59:15Z fault valkeyMemoryPressure off applied
 {
   "resource": "valkey-cart",
   "valkey_maxmemory_mib": 0.0,
