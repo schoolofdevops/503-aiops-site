@@ -6,7 +6,7 @@ Three pieces are new. The **receiver** (`headless/receiver.py`) is a small web s
 
 Milestone: An alert starts the agent with no human typing, and the operator installs as one bundle.
 
-Time: about 25 minutes for the core path (an estimate; the author's commands took about 3 minutes plus the waits). Optional sections: Codex ended within seconds on the author's machine, and the live subagent comparison took about 3 to 4 minutes per batch (about $1 in model cost for two incidents).
+Time: about 25 minutes for the core path (an estimate; the author's commands took about 3 minutes plus the waits). Optional sections: Codex ended within seconds on the author's machine, and the live subagent comparison took about 4 minutes for two incidents and about $1.50 in model cost (the agent's own estimate; the author's rerun on 2026-12-19 came to $1.54).
 
 ## Before you start
 
@@ -582,12 +582,12 @@ Observe three differences that matter when it does run. Codex reads its instruct
 
 ## Optional: Run the subagent comparison live
 
-The prepared table came from one batch. Make your own on the same incidents. It runs each incident twice (one agent, two subagents), up to three incidents. Two incidents (`INCIDENTS=2`) are four runs. On the author's machine the first batch of four runs cost $1.02 and the two designs cost the same, $0.48 each in the table; the two batches took about 3 and 4 minutes. Each run stops at `MAX_BUDGET_USD`; set it to 0.50 for this batch if you want a cap (`MAX_BUDGET_USD=0.50 make subagent-compare INCIDENTS=2`), and a run that hits it counts as not correct. The cap is the agent's own estimate of spend, so a run can pass it slightly.
+The prepared table came from one batch. Make your own on the same incidents. It runs each incident twice (one agent, two subagents), up to three incidents. Two incidents (`INCIDENTS=2`) are four runs. On the author's machine the rerun of four runs took 4 minutes 21 seconds and cost $1.54 by the agent's own estimate: $0.54 for the two single-agent runs and $1.00 for the two subagent runs. Each run stops at `MAX_BUDGET_USD` (the default is $1.00); the command below sets it to 0.50, and a run that hits it counts as not correct. The cap is the agent's own estimate of spend, so a run can pass it slightly, and the batch total can pass $1.50.
 
 Run the comparison. It prints one line per run while it works; those lines depend on your model and your runs, so they are not shown here. Wait for it to return.
 
 ```bash
-make subagent-compare INCIDENTS=2
+MAX_BUDGET_USD=0.50 make subagent-compare INCIDENTS=2
 ```
 
 Then print your table.
@@ -600,11 +600,11 @@ make subagent-table
 ```text
 your runs: 2 incidents, same tool surface, same question
 design     runs  correct   unsupported  tokens    seconds  cost
-single     2     1/2       0 of 7       406790    47       $0.48
-subagents  2     0/2       0 of 3       72363     78       $0.48
+single     2     1/2       0 of 7       505077    48       $0.54
+subagents  2     1/2       0 of 7       143935    82       $1.00
 ```
 
-The capture above is from the author's second batch of the subagent runs only (the first batch never started a subagent, which is why the question now asks for the hand-over), so its table repeats the single-agent rows of the first batch. Your command runs both designs and prints both. Do your numbers agree with the prepared ones? Two or three incidents is a small sample, so differences of one answer are noise. Do not change the design on one table.
+This capture is one run of the command above on the author's machine on 2026-12-19, after the compare command printed its own table at the end of the batch. Read it against the prepared table, not as a replacement for it. In this batch both designs got the same incident right and the same incident wrong (the two answered the first incident with the same wrong service), both subagent runs started two subagents, and neither design had an unsupported claim. The difference is in the cost columns: the subagent design again used fewer main-agent tokens (about 144 thousand against about 505 thousand) and took longer (82 seconds against 48), but this time it also cost about twice as much, where the prepared table showed the same cost for both. Your numbers will differ with the model and the state of the shop. Do they agree with either table? Two or three incidents is a small sample, so differences of one answer are noise, and the cost of a subagent run moved by a factor of two between batches. Do not change the design on one table.
 
 ## Teardown
 
