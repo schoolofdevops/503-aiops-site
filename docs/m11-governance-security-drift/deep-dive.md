@@ -1,6 +1,6 @@
 # Deep Dive: Compliance mapping for operations agents
 
-{/* FACT-CHECK PENDING: the framework references and dates below are from the author's reading and secondary sources, and need a check against the primary texts. The commands and outputs on this page were run on 2026-12-19. */}
+{/* Fact-checked 2026-12-19 (module 11 fact check): the AI Act article titles, Article 26(6) and the original AI Act dates were checked against primary texts. Still secondary and labelled so on the page: the Digital Omnibus dates (Official Journal text not opened, F3), the SOC 2 criterion codes (AICPA TSP section 100 not opened, F4) and the ISO/IEC 42001 clause numbers (standard paywalled, F5). The commands and outputs on this page were run on 2026-12-19. */}
 
 # Deep Dive: Compliance mapping for operations agents
 
@@ -26,7 +26,7 @@ flowchart LR
   C --> F[Evidence files in the repository]
 ```
 
-Read the map by one framework. This prints each control with its SOC 2 criteria, and counts the controls with no mapping.
+Read the map by one framework. This prints each control with its SOC 2 criteria, and counts the controls with no mapping. The criterion codes in the map (CC6.1, CC6.3, CC6.7, CC7.2, CC8.1) follow secondary summaries of the AICPA Trust Services Criteria; check them against the AICPA text your auditor uses.
 
 ```bash
 bin/control-map --framework soc2
@@ -89,11 +89,11 @@ C8  Fixed replays tell an input shift from a detector or agent regressio   Claus
 8 controls, 0 with no iso42001 mapping
 ```
 
-ISO/IEC 42001 is a management-system standard, like ISO 27001. It asks for a system that plans, operates, measures and improves, so the map points at its clauses 8 (operation), 9 (performance evaluation) and 10 (improvement) rather than at single technical controls.
+ISO/IEC 42001 is a management-system standard, like ISO 27001. It asks for a system that plans, operates, measures and improves, so the map points at its clauses 8 (operation), 9 (performance evaluation) and 10 (improvement) rather than at single technical controls. The clause numbers come from secondary guides that follow the common ISO management-system structure; the standard itself is sold by ISO, so check them against your copy.
 
 ## Dates as currently reported
 
-The EU AI Act entered into force on 1 August 2024. The bans on prohibited practices applied from 2 February 2025, and the rules for general-purpose models from 2 August 2025. Secondary sources report that a Digital Omnibus amendment, Regulation (EU) 2026/1744, moved the obligations for stand-alone high-risk systems from 2 August 2026 to 2 December 2027, and for systems embedded in regulated products to 2 August 2028. Do not plan from this paragraph. Read the Official Journal text for the dates that apply to your system, and re-read it before each audit: this is a moving target.
+The EU AI Act entered into force on 1 August 2024. The bans on prohibited practices applied from 2 February 2025, and the rules for general-purpose models from 2 August 2025. Secondary sources (not yet checked against the Official Journal) report that a Digital Omnibus amendment, Regulation (EU) 2026/1744, moved the obligations for stand-alone high-risk systems from 2 August 2026 to 2 December 2027, and for systems embedded in regulated products to 2 August 2028. Do not plan from this paragraph. Read the Official Journal text for the dates that apply to your system, and re-read it before each audit: this is a moving target.
 
 ## Evidence has a shelf life
 

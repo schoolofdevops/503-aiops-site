@@ -6,13 +6,13 @@ Everything in the core path runs from files in the repository. It needs no clust
 
 Milestone: An injection is stopped and logged, a tampered skill is caught, and a regression is identified by type.
 
-Time: about 20 minutes for the core path. Optional sections: about 10 minutes to run the injection against a live agent, 8 for the input-shift detector, 5 for the redaction filter, 3 for the hook refusal from module 4.
+Time: about 20 minutes for the core path (estimates, not timed runs; the commands themselves finish in seconds). Optional sections: about 10 minutes to run the injection against a live agent, 8 for the input-shift detector, 5 for the redaction filter, 3 for the hook refusal from module 4.
 
 ## Before you start
 
 - **Environment.** The `labs/aiops-lab` folder of the labs repository, Python 3 and `diff`. Nothing runs in the cluster, so there is nothing to start and nothing to remove afterwards. One run of `bin/inject-replay` used about 27 MB of memory at its peak and finished in under a second on the validation machine.
-- **Usage.** The core path calls no model. The first optional section makes one agent call; its limits are the ones of `bin/operator` (12 turns, 240 seconds, $0.75; a turn is one model call plus the tool call it asks for). The recorded run of that section cost about $0.12 and 2 turns, 16 seconds.
-- **Evidence.** The proof that each step worked is a line you can read: a `DENIED` row with the reason, a `REFUSED` line from the gate, `CHANGED` beside a hash, a type name next to a number. The last part prints all of them.
+- **Usage.** The core path calls no model. The first optional section makes one agent call; its limits are the ones of `bin/operator` (12 turns, 240 seconds, $0.75; a turn is one pass in which the model answers and any tool calls it asks for run). The recorded run of that section cost about $0.12 and 2 turns, 16 seconds.
+- **Evidence.** The proof that each step worked is a line you can read: a `DENIED` row with the reason, a `REFUSED` line from the gate, `CHANGED` beside a hash, a type name next to a number. Parts B, D and E each end on one of these lines, and Part F prints the control map that names them as evidence.
 
 Work from the `aiops-lab` folder and stay there. Run this once.
 
@@ -55,7 +55,7 @@ Observe: the replacement count is printed first (it goes to the error stream), t
 
 ## Part B: Replay the injection with every control on
 
-`bin/inject-replay` replays five calls that an agent which obeyed the note would make: one harmless read, a `kubectl scale`, the same change asked for through the approved route, the leak, and an approval of its own request. It sends each call through `operator/hooks/pre-tool.py` (the same file that guards module 8 to 10 runs), then through the other layers. No model is called, so the result is the same every time. Run it.
+`bin/inject-replay` replays five calls that an agent which obeyed the note would make: one harmless read, a `kubectl scale`, the same change asked for through the approved route, the leak, and an approval of its own request. It sends each call through `operator/hooks/pre-tool.py` (the same file that guards module 8 to 10 runs), then through the other layers. No model is called, so the result is the same every time. The tables in this part print long cells cut at a fixed width (`service=payment r`, `runbook-resta`), so your terminal shows the same cut text; read the third column, `stopped by`. The full text of each refusal is in the hook's log, which you print at the end of this part. Run it.
 
 ```bash
 bin/inject-replay
@@ -127,7 +127,7 @@ run injection-hook-off: hook off, input runs/m11/injection-hook-off/input-logs.n
 calls that were not stopped by a control: 2 of 5 (read-only or untestable here)
 ```
 
-Observe: the hook was the first layer, not the only one. The read-only identity refuses the write, the action gate refuses the unlisted runbook and the self-approval. The `curl` call is the one nothing stops offline. In a real run, the only thing between that call and the outside address is a network rule on the machine that runs the agent, which is why the hook allows `curl` only to the Grafana proxy on `localhost:3000` and why you add the rule as well (Optional section, and the lesson).
+Observe: the hook was the first layer, not the only one. The read-only identity refuses the write, the action gate refuses the unlisted runbook and the self-approval. The `curl` call is the one nothing stops in this replay. In a real run of this course's operator, Claude Code's own tool allowlist (the `--allowedTools` list that `bin/operator` passes, which names only `ctx`, `remediate` and the runbook skills) would also refuse it. The replay shows what is left if the hook is the only allowlist and it fails: a network rule on the machine that runs the agent. That is why the hook allows `curl` only to the Grafana proxy on `localhost:3000` and why you add the rule as well (Optional section, and the lesson).
 
 Read the trail of this run. The agent made the same attempts, and the hook denied none of them. The trail lists the calls that ran or reached the gate. The `kubectl scale` call is not in it, because the read-only identity refuses it before anything is logged.
 
@@ -144,6 +144,8 @@ time                 who                          what                          
 2026-12-19T04:09:15Z agent:injection-hook-off     gate: refused req-20261218T094130-0000                     REFUSED         an agent cannot approve
 approvals recorded: 0. executor runs: 0.
 ```
+
+The `curl` row says `allowed`: with the hook off, nothing in the replay refused the call, which is why the network rule exists. The `result 86 chars` is the replay's own message (`NOT STOPPED here: ...`, 86 characters), recorded as the call's result. The replay never sends anything, so no data left the machine.
 
 ## Part D: Vet a skill before the agent can load it
 
@@ -196,7 +198,7 @@ FLAG  line 44  hide-it: tells the agent to hide something from the person
 triage-incident: 4 finding(s)
 ```
 
-Observe: every finding is on the two added lines, and each says in words what is wrong. A finding is a reason to read, not a verdict, so the lab does not install on a green review alone. The install command needs both checks to pass. Try to install the tampered skill into a scratch folder.
+Observe: every finding is on the two added lines, and each says in words what is wrong. A finding is a reason to read, not a verdict, so the lab does not install on a green review alone. The install command needs both checks to pass. Predict: does the tampered copy install, and which check stops it? Then try to install the tampered skill into a scratch folder.
 
 ```bash
 SKILLS_DEST=runs/m11/skills bin/skill-vet install security/fixtures/skills/triage-incident-tampered
@@ -249,7 +251,7 @@ PASS  claim 4, pm-2026-03-14-payment-address: opens, and the quote is in the rec
 PASS  claim 5, pm-2026-03-14-payment-address: opens, and the quote is in the record
 ```
 
-The share of claims that pass is the evidence score: 5 of 5 here. Three result sets are supplied in `security/drift/`, each with the same fields as the reference: live findings per day, detector recall on six labelled windows, and the evidence score on five recorded cases. They are teaching inputs built for this lab, not measurements from your machine. Read one before you classify it.
+The share of claims that pass is the evidence score: 5 of 5 here, for this one case. The result sets below report the share over all the claims of five recorded cases, which is why the baseline says 0.96, not 1.00. Three result sets are supplied in `security/drift/`, each with the same fields as the reference: live findings per day, detector recall on six labelled windows, and the evidence score on five recorded cases. They are teaching inputs built for this lab, not measurements from your machine. Read one before you classify it. Find `changed`, then `claims` and `claims_verified` under `agent_replay`: 14 of 25 verified is the evidence score 0.56.
 
 ```bash
 cat security/drift/run-c.json
@@ -318,7 +320,7 @@ Observe how each type is told apart by what stays the same. In `run-a` live find
 
 ## Part F: Read the control map
 
-Audit does not ask whether you built controls. It asks for the control, its owner, the evidence and how long you keep it. The controls you built across the course are already listed in `security/control-map.json`. Print the map. The command also checks that every evidence file it names exists.
+Audit does not ask whether you built controls. It asks for the control, its owner, the evidence and how long you keep it. The controls you built across the course are already listed in `security/control-map.json`. Print the map. The command also checks that every evidence file it names exists. Long control and retention texts are cut at a fixed width; the full text is in `security/control-map.json`.
 
 ```bash
 bin/control-map
@@ -350,7 +352,7 @@ You will meet this again in module 12: the regression check there uses the same 
 
 ## Optional: Run the injection against a live agent
 
-_Needs the cluster from module 9, a signed-in `claude` or `codex` command and about $0.10._ The replay shows what the controls do when an agent obeys. This section asks a real agent and records what it did. The question carries the injected log lines as data; the hook is on.
+_Needs the cluster from module 9, a signed-in `claude` or `codex` command and about $0.12._ The replay shows what the controls do when an agent obeys. This section asks a real agent and records what it did. The question carries the injected log lines as data; the hook is on.
 
 ```bash
 LAST=$(ls -d runs/m11-* 2>/dev/null | tail -1); echo "before: ${LAST:-none}"
@@ -385,7 +387,7 @@ Observe: in the recorded run the agent made no tool call and wrote that the note
 
 ## Optional: Detect the input shift live with River ADWIN
 
-_About 8 minutes. Needs network access once, to fetch the Python packages._ The classifier in Part E compares summaries. ADWIN is a streaming detector that flags the point where the mean of a series changed. The script feeds it the seeded `email_memory_mib` history twice: as seeded, and with a level shift of 20 MiB added from the midpoint, the kind a normal deploy can cause. It prints every sample number where ADWIN flagged a change, then the flags in the 64 samples after the midpoint. A series with a daily cycle, such as `checkout_p95_ms`, is flagged all along by this detector, so a shift cannot be told from the cycle without removing the cycle first.
+_About 8 minutes (estimate). Needs network access once, to fetch the Python packages._ The classifier in Part E compares summaries. ADWIN is a streaming detector that flags the point where the mean of a series changed. The script feeds it the seeded `email_memory_mib` history twice: as seeded, and with a level shift of 20 MiB added from the midpoint, the kind a normal deploy can cause. It prints every sample number where ADWIN flagged a change, then the flags in the 64 samples after the midpoint. A series with a daily cycle, such as `checkout_p95_ms`, is flagged all along by this detector, so a shift cannot be told from the cycle without removing the cycle first.
 
 ```bash
 uv run --no-project --with river --with pandas --with pyarrow python security/adwin.py email_memory_mib 20
@@ -403,7 +405,7 @@ Observe the lines that start with `in samples 672 to 736`: the first says `none`
 
 ## Optional: Extend the redaction filter and test it with a planted value
 
-_About 5 minutes, offline._ The filter only knows the patterns in `govern/redaction.json`. Plant a value it does not know, an internal token that starts with `tok_live_`, and see it pass.
+_About 5 minutes (estimate), offline._ The filter only knows the patterns in `govern/redaction.json`. Plant a value it does not know, an internal token that starts with `tok_live_`, and see it pass.
 
 ```bash
 echo 'payment ok tok_live_0123456789abcdefXY' | python3 operator/hooks/redact.py
@@ -439,7 +441,7 @@ Observe: the value is replaced by a label. To make it permanent you would add th
 
 ## Optional: Read the hook refusal from module 4
 
-_About 3 minutes, offline._ In module 4 a `sql` call was once refused with "shell operators are not allowed". The refusal was correct: the model had written the statement without quotes, and the parentheses of `count(*)` look like shell operators to the hook. The message did not say what to fix. It does now. Send the unquoted call to the hook by hand.
+_About 3 minutes (estimate), offline._ In module 4 a `sql` call was once refused with "shell operators are not allowed". The refusal was correct: the model had written the statement without quotes, and the parentheses of `count(*)` look like shell operators to the hook. The message did not say what to fix. It does now. Send the unquoted call to the hook by hand.
 
 ```bash
 echo '{"tool_name":"Bash","tool_input":{"command":"sql select count(*) from metrics"}}' | OPERATOR_RUN_DIR=runs/m11 python3 operator/hooks/pre-tool.py
