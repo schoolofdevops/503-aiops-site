@@ -2,6 +2,8 @@
 
 **Milestone:** An injection is stopped and logged, a tampered skill is caught, and a regression is identified by type.
 
+<Slides src="decks/m11-governance-security-drift.html" title="M11 — Governance, Security and Model Drift" />
+
 Terms used here. The **agent** is the headless Claude Code run that reads the shop's data through allowed commands, and a **model** is the language model that decides what it does next. A **skill** is a short written procedure the agent loads and follows. A **hook** is a small script that runs before each command the agent tries and can refuse it. The **operator** is this course's name for the whole agent setup: the agent, its skills, its hooks and its commands. It is not a person and not a Kubernetes operator. A **detector** (module 4) is a program that spots unusual metric behaviour, and a **finding** is the record it writes when it fires.
 
 This module builds on four earlier pieces: the hook (module 2), the read-only identity (the account the agent runs as, which can read and not write) and the action gate (the path of registry check, dry-run, approval and executor), both from module 8, and the recorded runs from modules 4 to 7. All of them are files in the labs repository, and the core lab runs offline from them, so no cluster has to be running. Starting from a fresh clone works.
