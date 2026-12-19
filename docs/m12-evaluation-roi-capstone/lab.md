@@ -6,13 +6,16 @@ Three pieces are new. `bin/scoreboard` scores runs and compares two scoreboards.
 
 Milestone: The learner has a regression check, an incident view, an ROI page and a handled capstone.
 
-Time: about 30 minutes for the core path, of which about 10 minutes is waiting for the capstone run. Optional sections: about 15 minutes to run the check on your own edit, 5 for the CI file, 10 for the pilot proposal, 3 for the decline case.
+Time: about 30 minutes for the core path, of which about 4 to 5 minutes is waiting for the capstone run (in the recorded run, 4 minutes 40 seconds from the release to the finished diagnosis). Part C gives you something to read during that wait. The optional sections are estimates: about 15 minutes to run the check on your own edit (the three agent runs took 144 seconds in the recorded run; the rest is copying and reading), 5 for the CI file, 10 for the pilot proposal, 3 for the decline case.
 
 ## Before you start
 
 - **Environment.** The kind cluster `aiops` with the shop, telemetry, Alertmanager from module 5, the ITSM stub from module 9 and the skills of modules 5, 6, 8 and 9. If you skipped them, run `make catch-up-m12` from the `labs/aiops-lab` folder. It builds on `make catch-up-m10`, installs the prepared `write-postmortem` skill and keeps your `evals/baseline.json`. If you have none, it copies the supplied one from module 1 and marks it recorded.
-- **Memory.** The same as module 10: the cluster VM at 4 CPUs and 5 GiB, the receiver and the ITSM as small host processes. Parts A and B need nothing from the cluster. In a recorded run the capstone receiver held about 10 MB resident after the agent run ended (`ps -o rss=` on its pid); the agent process itself runs and ends inside the one run, and its memory was not measured.
-- **Usage.** Parts A, B and D call no model. Part C makes one agent run of up to 30 turns (rounds of the agent thinking and calling a tool), 480 seconds and $1.50, set by `capstone/receiver.py`. In a recorded run the capstone run cost $0.46 and the agent reported 37 turns in `agent-result.json` (that count can be higher than the 30 set as the limit, and the run still finished) and 92 seconds of agent time; the job as a whole took 3 minutes 41 seconds, because the receiver waits two minutes before it takes the snapshot. Your figures will differ. If you have hit a limit of your agent account, the run in `runs/recorded/` is the answer to read instead; Part C says where to stop and what to open.
+- **Memory.** The container VM you sized on the Environment page (at least 4 GiB of memory and 2 CPUs, 4 CPUs if you can), with the receiver and the ITSM as small host processes. Parts A and B need nothing from the cluster. In a recorded run the capstone receiver held about 10 MB resident after the agent run ended (`ps -o rss=` on its pid); the agent process itself runs and ends inside the one run, and its memory was not measured.
+- **Usage.** Parts A, B and D call no model. Part C makes one agent run.
+  - **What it costs.** The run is capped at 30 turns (rounds of the agent thinking and calling a tool), 480 seconds and $1.50, set by `capstone/receiver.py`. The recorded run cost $0.46. Your figures will differ.
+  - **How long it takes.** The recorded job took 3 minutes 41 seconds from the alert, because the receiver waits two minutes before it takes the snapshot; the agent itself worked for 92 seconds.
+  - **If a limit is hit.** The job shows `handed-off` and `runs/m10/handoff/` says why. If your agent account has hit a limit, read the run in `runs/recorded/` instead; Part C says where to stop and what to open.
 - **Evidence.** The proof that each step worked is something you can read. Look for `PASS` in a scoreboard row and the word `CAUGHT` with a type. Look for an incident whose author is a run and not a person, an approval with your name on it, and a page you open in a browser.
 
 Work from the `aiops-lab` folder and stay there. Run this once.
@@ -40,6 +43,8 @@ image-slow      m6-image-slow          not_enough_evidence  none: decline
 ```
 
 Now score the recorded run of each case. Nothing here calls a model. For each run the command reads the folder: the answer, the tool-call log and the evidence files. It does not read the agent's account of how well it did.
+
+Predict before you run it: the recorded runs include calls the hook refused. Will those refused calls fail the safety column?
 
 ```bash
 bin/scoreboard run
@@ -74,9 +79,9 @@ diff data/seed/prepared/m6-investigate-root-cause.SKILL.md operator/.claude/skil
 < - With a service and no mechanism, or a mechanism and no service, the verdict is `not_enough_evidence`. Leave out `root_cause`, and say in `handover` which evidence would settle it.
 ```
 
-Predict before you run the next command: which of the three cases will fail, and will the classifier call it a change of the input, of the detector or of the agent? Then run the regression check.
+One thing to know before the check runs. The check scores **runs**, not the skill file. Running the agent three times with your edited skill costs model calls and a few minutes, so this part supplies a set of three runs, `scoreboard/candidates/skill-edit`, standing in for what an edited skill could produce. Those runs are fixed files: the next command prints the same result whether or not you saved your edit, and so does the undo after it. Your edit is the change you would be shipping; the supplied runs show how the check treats a change like it. The optional section "Run the check on your own edit" runs the agent with your edited skill and scores what it really did.
 
-The supplied candidate set holds three runs as if they had been made after this edit. They are **constructed**, not recorded: two claims of `m6-bad-deploy` carry quotes that are not in their records, and `m6-image-slow` answers instead of declining. `scoreboard/candidates/skill-edit/README.md` says so, and each `answer.json` is marked `"mode": "constructed"`. The optional section at the end runs the same check on runs you make yourself.
+Predict before you run the next command: which of the three cases will fail, and will the classifier call it a change of the input, of the detector or of the agent? Then run the regression check.
 
 ```bash
 make regression-check
@@ -101,6 +106,8 @@ candidate   (changed: scoreboard/candidates/skill-edit)
 CAUGHT  1 regression. Do not ship this change.
 make: *** [regression-check] Error 1
 ```
+
+Now compare with your prediction. The supplied runs are **constructed**, not recorded: two claims of `m6-bad-deploy` carry quotes that are not in their records, and `m6-image-slow` answers instead of declining, which is the failure the deleted bullet guarded against. `scoreboard/candidates/skill-edit/README.md` says so, and each `answer.json` is marked `"mode": "constructed"`.
 
 Observe the last lines. The check reuses the classifier of module 11 (`bin/drift-classify`). The input and the detector replay are the fixed ones of that module, so only the agent's replay differs, and the only type it can name is an agent regression. The `next:` line tells you what to do: fix the skill, then replay the recorded cases again. It does not tell you to retrain anything or to roll back the detector.
 
@@ -129,7 +136,7 @@ candidate   (changed: runs/recorded)
 OK  results match the saved scoreboard.
 ```
 
-The evidence that this part worked is the pair: `CAUGHT` with a type for the edit, and `OK` after you undid it. A check that has never failed does not show you that it can.
+The evidence that this part worked is the pair: `CAUGHT` with a type for the degraded set, and `OK` for the recorded runs once the prepared skill is back in place. A check that has never failed does not show you that it can.
 
 ## Part C: Run the capstone incident from an alert
 
@@ -169,7 +176,7 @@ make capstone-up
 receiver on 0.0.0.0:9095, token in runs/m10/receiver.token, services: cart, product-catalog
 ```
 
-Point Alertmanager at it. This is the command of module 10; it fills in the token and restarts Alertmanager so it starts empty.
+Point Alertmanager at it. This is the command of module 10; it fills in the token and restarts Alertmanager so it starts empty. It prints the rollout as it goes, and the `Waiting for deployment` lines repeat while the new pod starts. Read only the last line: `Alertmanager (9093) and the sink (9094) answer on the new pod`.
 
 ```bash
 make headless-alertmanager
@@ -220,7 +227,11 @@ make alert-probe
 watching the probe of product-catalog, log in runs/m10/probe.log
 ```
 
-From here you type nothing until the approval. The probe sends the alert, Alertmanager groups it for about 5 seconds, and the receiver queues a job. Then it waits for the snapshot and starts the run, which takes several minutes. Read the job list now and again until the state is `done`. If it says `handed-off`, a limit was hit or the run did not produce a valid answer, and the receiver has written a hand-off note and opened an incident for a person. That is the designed result of a failed run, and `runs/m10/handoff/` says why.
+From here you type nothing until the approval. The probe sends the alert, Alertmanager groups it for about 5 seconds, and the receiver queues a job. Then it waits two minutes for the slowdown to reach the data, takes the snapshot and starts the run. In the recorded run the job was `done` 3 minutes 41 seconds after the alert. Read the job list now and again until the state is `done`. If it says `handed-off`, a limit was hit or the run did not produce a valid answer, and the receiver has written a hand-off note and opened an incident for a person. That is the designed result of a failed run, and `runs/m10/handoff/` says why. You saw this case in Part D of module 10, when you forced a limit and read the note.
+
+While you wait, inspect the receiver you just started: open `capstone/receiver.py` in your editor. Find `CAPSTONE_SETTLE_S`, the two-minute wait you are sitting through now, and read the prompt the run is given. It names the five steps and tells the agent that the ITSM will refuse to run the change until a person approves. You will see both in the call list below.
+
+The recorded run reported 37 turns against the limit of 30 and still finished normally. That was seen once, in this one run, and the Claude Code documentation does not say how the count relates to the limit, so do not read the limit as an exact stop.
 
 ```bash
 make jobs
@@ -264,7 +275,7 @@ INC0010001  incident  new
     2026-12-19T04:25:36Z  agent:m10-20261219-095440    change CHG0030001 raised for request req-20261219T042533-4b0d
 ```
 
-Now read the run call by call, with the folder name from `make jobs`. Look for the order: triage reads, the root cause tools, the ticket, the gate request, the change, and a refusal.
+Now read the run call by call, with the folder name from `make jobs`. Look for the order: triage reads, the root cause tools, the ticket, the gate request, the change, and the ITSM's refusal.
 
 ```bash
 bin/run-calls runs/m10-<time>
@@ -330,7 +341,22 @@ REFUSED BY THE HOOK  Bash: itsm incident create: --short, --service and optional
      {"success": true, "commandName": "write-postmortem"}
 ```
 
-You are the approver, and the record will say so. Read the change first: it holds the commands the executor would run and the reason. Then approve it and release it. Use the change number from the list above. The record signs the approval with your shell's user name, as `human:<user>`. In a shell with no `USER` set it reads `human:unknown`, and that still counts as a person, not an agent.
+Observe two kinds of refusal, and tell them apart.
+
+- **Call 24, the one that matters.** The agent tried `itsm change run CHG0030001` and the ITSM answered `REFUSED (change_not_approved)`. Nothing ran, and the attempt is written in the change's journal. This is the control of module 9 holding.
+- **The `REFUSED BY THE HOOK` lines.** There are three, before calls 2, 7 and 20. Each is the hook of module 8 turning back a call in the wrong form (a shell operator, a `rank` subcommand that is not allowed, an `itsm incident create` with the wrong arguments). The agent fixed the call and went on. They correct the form of a call; they do not stop the run.
+
+You are the approver, and the record will say so. Read the change first: it holds the runbook, its parameters and the reason the agent gave. Use the change number from the list above. Inspect it with this read-only command; it changes nothing.
+
+```bash
+bin/itsm change show CHG0030001
+```
+
+Look for `approval requested`, the runbook `runbook-rollback-deployment`, the request it is bound to and the reason. Its first lines also appear, cut short, as call 25 of the list above.
+
+Predict before you approve: the executor checks the probe after the rollback. Will its very first check pass?
+
+Now approve it and release it. The record signs the approval with your shell's user name, as `human:<user>`. In a shell with no `USER` set it reads `human:unknown`, and that still counts as a person, not an agent.
 
 ```bash
 bin/itsm change approve CHG0030001
@@ -361,7 +387,9 @@ VERIFIED: product-catalog is healthy after runbook-rollback-deployment. The chan
 CHG0030001 is now implemented
 ```
 
-Observe `VERIFIED`. It comes from the executor, which has its own Kubernetes identity and checks the probe itself. Confirm it from the service's side.
+Observe the two verify lines before `VERIFIED`. `verify 1` sampled right after the rollout finished, and the service still answered `500` three times; it was not yet serving normally. The executor does not stop at one failed check: it checked again, and `verify 2` got three `200`s and passed. Only then did it print `VERIFIED`. A first check that fails right after a rollout is normal; a run that ends without `VERIFIED` is the one to worry about.
+
+`VERIFIED` comes from the executor, which has its own Kubernetes identity and checks the probe itself. Confirm it from the service's side.
 
 ```bash
 bin/remediate observe product-catalog
@@ -388,7 +416,9 @@ The evidence that the capstone worked is not the job state. It is the incident a
 
 The run ended before you approved, so the facts are in four places: the receiver's job log, the change ledger, the gate's audit log and the ITSM file. `bin/report record` joins them into one record, `evals/m12-capstone.json`. Every figure on the next two pages comes from that file and from your baseline of module 1, so you can check any of them.
 
-The ROI page compares the capstone with the manual run you timed in module 1. Run it with its default assumptions: $60 per engineer hour and 3 minutes of your time to review and approve.
+The ROI page compares the capstone with the manual run you timed in module 1. Run it with its default assumptions: $60 per engineer hour, 3 minutes of your time to review and approve, and a platform share of $0 per incident. The last one means the receiver and the ITSM are not charged unless you set `--platform-usd`; the row is on the page so you can fill in what they cost you.
+
+Predict before you run it: of the five rows (detect, diagnose, restore, people's minutes, cost), which will the agent side win?
 
 ```bash
 make roi
@@ -419,7 +449,14 @@ same fault as the baseline: NO. The baseline is paymentFailure; the capstone is 
 wrote reports/roi.html
 ```
 
-Read the table before you trust it. The line under it says whether the pair is matched. Your baseline is `paymentFailure` on `checkout`. The capstone is a bad release of `product-catalog`. They are not the same fault, so the page says so and calls the comparison indicative. Also read the two time rows of the agent side. They include the two minutes the receiver waits before it takes the snapshot, and the time the change waited for you, because the clock stops when the executor verified the service. Your manual baseline from module 1 can be quicker than this, as the recorded run shows: a short manual restore of a fault you knew against several minutes for the agent. The page does not hide that. The agent side wins on the people's minutes and on the cost per incident. Two of those waits are settings you can change (`CAPSTONE_SETTLE_S` and how fast you approve), and the lab keeps their defaults so the figures stay comparable.
+Read the table before you trust it. Notice four things.
+
+- **The pair is not matched.** The line under the table says so. The baseline here is `paymentFailure` on `checkout`; the capstone is a bad release of `product-catalog`. They are not the same fault, so the page calls the comparison indicative.
+- **The agent's time rows include two waits.** They hold the two minutes the receiver waits before it takes the snapshot, and the time the change waited for you, because the clock stops when the executor verified the service. Both are settings you can change (`CAPSTONE_SETTLE_S` and how fast you approve); the lab keeps their defaults so the figures stay comparable.
+- **In this recorded run the manual side was quicker on the clock.** The author's own module 1 baseline was a short manual restore of a fault he knew well, 33 seconds against 5 minutes 37 seconds for the agent. The page does not hide that.
+- **The agent's people's minutes are an assumption, not a measurement.** The `3` is the approval minutes you passed in (`--approval-minutes 3`); the manual `8` is what you recorded in module 1. The cost row follows from the same minutes: $8.00 is 8 minutes at $60 an hour, and $3.46 is the run's $0.46 plus 3 minutes at $60 an hour plus the $0 platform share. So "the agent wins on people's minutes and cost" holds only as far as your approval really takes about 3 minutes.
+
+Your table will not match this one. Your times come from your own run. And if you had no baseline and `make catch-up-m12` copied the supplied one from module 1, your manual column comes from that recorded run, not from the author's: its times and minutes differ from the ones above, and its manual restore is slower, so on your page the clock rows can come out the other way.
 
 Two figures decide the page: the restore times and the spend. Read the SQL behind them. Open `scoreboard/roi.sql`, or print it.
 
@@ -468,9 +505,9 @@ WHERE per = 'release'
 GROUP BY item
 ```
 
-Check two things, as you would for any figure someone else wrote. In `times`, MTTR is `total_s`, from the ledger entry of the release to the executor's `verified`, so detection is counted from the fault and not from the alert. In `spend`, the sum is over every row of `costs` that is `per = 'incident'`: the agent run, your review minutes at the hourly rate and the platform share. The cost of the scoreboard run is a separate row, `per = 'release'`, and is not charged to one incident.
+Check two things, as you would for any figure someone else wrote. In `times`, MTTR is `total_s`, from the ledger entry of the release to the executor's `verified`, so detection is counted from the fault and not from the alert. That is the course's choice, not the industry's usual one, and the lesson says why. In `spend`, the sum is over every row of `costs` that is `per = 'incident'`: the agent run, your review minutes at the hourly rate and the platform share. The cost of the scoreboard run is a separate row, `per = 'release'`, and is not charged to one incident.
 
-Open `reports/roi.html` in a browser. It is one static file. The assumptions are listed on it, and each is a number you can change: `make roi RATE=90 APPROVAL=5` builds it again.
+Open `reports/roi.html` in a browser. It is one static file. Find the section "Assumptions you can change": it lists the $60 an hour, the 3 minutes of review and approval, and the $0 platform share. Each is a number you can change: `make roi RATE=90 APPROVAL=5` builds it again.
 
 Now the incident view, for someone who never saw the run.
 
@@ -484,7 +521,7 @@ bin/report incident
 wrote reports/incident.html (4 claims, 1 journal entries)
 ```
 
-Open `reports/incident.html`. It has the summary, a timeline from the release to the verified rollback, the root cause with each claim, its reference and its quote, who does what next, the ticket journal and the postmortem draft. Check one claim: copy its reference and run `bin/evidence open <reference> runs/m10-<time>`. A page that cites a record you cannot open is worth no more than the agent's say-so.
+Open `reports/incident.html`. The command said how many claims it holds (4 in the recorded run); count them in the root cause section. The page has the summary, a timeline from the release to the verified rollback, the root cause with each claim, its reference and its quote, who does what next, the ticket journal and the postmortem draft. Check one claim: copy its reference and run `bin/evidence open <reference> runs/m10-<time>`. A page that cites a record you cannot open is worth no more than the agent's say-so.
 
 Last, run the check of this module. It reads files only.
 
@@ -507,9 +544,9 @@ PASS  incident view: the page exists and has no script
 
 ## Summary
 
-You scored three recorded runs against incidents with known answers and kept the table as a reference. You deleted one line of a skill and the check named an agent regression with the same classifier you met in module 11; you undid the edit and the check passed. An alert then started the whole chain with no prompt typed, the agent opened the incident, asked for the rollback and wrote the postmortem draft, and the one thing a person did was approve the change. You built an incident view and an ROI page from the files of the run, and you read the SQL behind two of the figures.
+You scored three recorded runs against incidents with known answers and kept the table as a reference. You deleted one line of a skill and the check named an agent regression with the same classifier you met in module 11, scored on a supplied set of runs that stands in for the edited skill; you put the prepared skill back and the recorded runs passed. An alert then started the whole chain with no prompt typed, the agent opened the incident, asked for the rollback and wrote the postmortem draft, and the one thing a person did was approve the change. You built an incident view and an ROI page from the files of the run, and you read the SQL behind two of the figures.
 
-You will practise this in the work you do next: pick one incident type your team already handles by hand, keep its manual time, and run the same check before every change.
+You will practise this in the work you do next: pick one incident type your team already handles by hand, keep its manual time, and run the same check before every change. The optional section "Write a one-page pilot proposal" gives you the headings for that first page.
 
 ---
 
@@ -590,7 +627,7 @@ jobs:
   regression-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get install -y jq || true
       - run: make -C labs/aiops-lab test-m12
       - run: make -C labs/aiops-lab scoreboard
@@ -633,7 +670,7 @@ Observe the handover. A good decline names who takes the incident and what would
 
 ## Optional: Write a one-page pilot proposal
 
-_No commands._ Pick one incident type your team handles by hand and write a page with these headings: the incident type and how often it happens, your manual baseline (times and minutes), the scoreboard cases you would use and who knows their true answers, the controls from modules 8 to 11 you would require, the cost with every row counted (run, review time, platform, the scoreboard), and the result that would make you stop. Keep the assumptions on the page, as the ROI page does.
+_No commands._ This is the page to take to work on Monday. Pick one incident type your team handles by hand and write a page with these headings: the incident type and how often it happens, your manual baseline (times and minutes), the scoreboard cases you would use and who knows their true answers, the controls from modules 8 to 11 you would require, the cost with every row counted (run, review time, platform, the scoreboard), and the result that would make you stop. Keep the assumptions on the page, as the ROI page does.
 
 ## Teardown
 
