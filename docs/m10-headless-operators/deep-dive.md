@@ -1,9 +1,5 @@
 # Deep Dive: Agents as services
 
-{/* DRAFT: authored offline on 2026-12-18. The commands read files that the lab run creates; their outputs are folded in during live validation. */}
-
-# Deep Dive: Agents as services
-
 :::note[Where this picks up]
 
 This page starts where the lab ended: a receiver that starts `bin/operator`, with limits, a hand-off and a plugin. If you ran the core lab, `runs/m10/jobs.jsonl` and at least one run folder exist and the commands below read them. If you did not, they print nothing or an error about a missing file, and the page still reads on its own.
@@ -22,13 +18,17 @@ Start with what your wrapper already reads. The agent command prints one JSON re
 jq '{is_error, subtype, num_turns, total_cost_usd}' runs/m10-<time>/agent-result.json
 ```
 
-Expected output:
-
+[ Expected output ]
 ```text
-<expected output — folded in during live lab validation>
+{
+  "is_error": false,
+  "subtype": "success",
+  "num_turns": 14,
+  "total_cost_usd": 0.21040679999999998
+}
 ```
 
-Observe: a wrapper in any language can do this, and it has to know the field names of one tool's output. An SDK returns the same facts as typed messages, and an agent API returns them as a documented response. That is the first thing a library gives you: the parsing is somebody else's job to keep correct.
+Observe: the run folder is the one `make jobs` showed for your finished job (use its name in place of `runs/m10-<time>`). A wrapper in any language can do this, and it has to know the field names of one tool's output. An SDK returns the same facts as typed messages, and an agent API returns them as a documented response. That is the first thing a library gives you: the parsing is somebody else's job to keep correct.
 
 The receiver also keeps its own record of every job, one line per event. This is the data a service would send to a metrics system.
 
@@ -36,13 +36,38 @@ The receiver also keeps its own record of every job, one line per event. This is
 jq -s 'map(select(.event=="finished")) | map({job, state, reason})' runs/m10/jobs.jsonl
 ```
 
-Expected output:
-
+[ Expected output ]
 ```text
-<expected output — folded in during live lab validation>
+[
+  {
+    "job": "job-001",
+    "state": "done",
+    "reason": null
+  },
+  {
+    "job": "job-003",
+    "state": "handed-off",
+    "reason": "no answer.json: the run hit its time, turn or budget limit, or failed"
+  },
+  {
+    "job": "job-004",
+    "state": "handed-off",
+    "reason": "no answer.json: the run hit its time, turn or budget limit, or failed"
+  },
+  {
+    "job": "job-003",
+    "state": "handed-off",
+    "reason": "no answer.json: the run hit its time, turn or budget limit, or failed"
+  },
+  {
+    "job": "job-004",
+    "state": "handed-off",
+    "reason": "no answer.json: the run hit its time, turn or budget limit, or failed"
+  }
+]
 ```
 
-Observe: states and reasons are already countable. The hand-off rate per week is the number a platform team would put on a dashboard first.
+Observe: one line per finished job, with a state and a reason; your list holds your own jobs, and a job number appears again after a receiver restart. States and reasons are already countable. The hand-off rate per week is the number a platform team would put on a dashboard first.
 
 ## Four ways to run the same agent
 
