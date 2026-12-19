@@ -73,7 +73,7 @@ Count every cost, and show each as a row.
 - The platform's share, such as the receiver and the ITSM.
 - The regression check run before each release. It is not charged to one incident, so it is a separate row, per release.
 
-Two cautions, both visible on the ROI page you build in the lab. First, MTTR for the agent side includes the time the change waited for a person to approve, because the clock stops when the executor verified the service. The agent may diagnose in minutes and still show a restore time close to the manual one. The saving then sits in toil minutes and in the evidence on the ticket, not in the clock, and the page should say so. Second, one incident on one fault is a measurement and not a rate. If the fault is not the baseline's fault, the page says "not a matched pair" at the top.
+Two cautions, both visible on the ROI page you build in the lab. First, MTTR for the agent side includes the time the change waited for a person to approve, because the clock stops when the executor verified the service. The agent may diagnose in minutes and still show a restore time as long as the manual one, or longer when your baseline is a fault you already knew well. The saving then sits in toil minutes and in the evidence on the ticket, not in the clock, and the page should say so. Second, one incident on one fault is a measurement and not a rate. If the fault is not the baseline's fault, the page says "same fault as the baseline: NO" under the table.
 
 The page computes its figures with SQL you can read, in `scoreboard/roi.sql`. Read the query behind any figure you will quote.
 
