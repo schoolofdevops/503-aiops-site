@@ -40,6 +40,22 @@ flowchart LR
 
 Every AIOps idea in this course targets one of these steps. In the lab you time three of them yourself: detect, diagnose and restore. You also count the **active human minutes**, that is, the minutes a person was reading and typing, not waiting. That number matters to Lena, because it is the cost she can show finance.
 
+## Evolution of AIOps — from models to agents
+
+Think of the help a car gives its driver. First came the warning light on the dashboard: it tells you something is wrong, and you work out the rest. Then you could phone a mechanic, who explains the problem while you do the work. Now driver assist can steer the car itself, inside limits you set. AIOps grew up the same way, and knowing the three stages tells you what to expect from any tool a vendor shows you.
+
+```mermaid
+flowchart LR
+  A["2016: Gartner names AIOps<br/>ML on big data"] --> B["Nov 2022: ChatGPT<br/>chat assistants, copilots"]
+  B --> C["2024 onward: agents<br/>with tools, behind controls"]
+```
+
+- **Wave 1, machine learning on big data.** Gartner named the field in 2016, first as "Algorithmic IT Operations" and later as "AI for IT Operations"{/* source: en.wikipedia.org/wiki/AIOps citing Gartner 2016-07-01; cio.com 2017-05-30 */}. Its tools find unusual values, group related alerts and predict problems across large volumes of data. A person still does the investigation.
+- **Wave 2, chat assistants and copilots.** ChatGPT was released on 30 November 2022{/* source: openai.com/index/chatgpt */}. Chat assistants arrived in operations tools: you ask in plain words and get an explanation or a draft query. A person still runs every step.
+- **Wave 3, agents with tools, behind controls.** An agent calls tools to collect evidence and proposes a fix in a fixed format. Open standards for connecting models to tools appeared, such as the Model Context Protocol (MCP), published on 25 November 2024{/* source: anthropic.com/news/model-context-protocol */}. A gate and a human approve each change, and every step is logged.
+
+This course builds the third wave without throwing away the first. Statistics and machine learning stay on the high-volume data path, where they are cheap and testable. An agent works on the decision path. A gated executor runs the action path, so nothing changes without approval. When someone asks you whether a new AIOps product is "just alert grouping" or a real agent, this picture is how you answer.
+
 ## Traditional automation vs AIOps
 
 A thermostat switches the heater off at 25 degrees. It does what it was told, it never asks why the room is hot, and it cannot tell that someone left a window open. **Traditional automation** is the same: a script, a fixed limit, a restart. It works when the cause is known in advance.
