@@ -18,12 +18,12 @@ Every lab runs on your own machine unless a module says otherwise.
 
 | Requirement | Minimum | Recommended |
 |---|---|---|
-| RAM | 8 GB, with the container VM set to at least 4 GiB | 16 GB |
+| RAM | 8 GB, with the container VM set to at least 4 GiB (5 GiB recommended) | 16 GB |
 | CPU | 4 cores, with 2 given to the container VM | 8 cores, with 4 given to the VM |
 | Free disk | 15 GB | 40 GB |
 | OS | macOS 13 or newer, Windows 10 or 11 with WSL2, or a recent Linux (Ubuntu 22.04 or newer, Fedora 39 or newer) | |
 
-The container VM is the small Linux machine that runs your containers. The shop and the cluster used about 2.1 GiB of it under load, so 4 GiB leaves a buffer. A busy laptop with a 2-CPU VM works, but the shop answers slowly, and 4 CPUs is noticeably better.
+The container VM is the small Linux machine that runs your containers. The shop and the cluster used about 2.1 GiB of it under load in module 1, and the full stack of modules 10 to 12 peaked at about 3.6 GiB, so set it to 5 GiB if your machine allows. A busy laptop with a 2-CPU VM works, but the shop answers slowly, and 4 CPUs is noticeably better.
 
 Apple Silicon (arm64) and Intel or AMD (amd64) are both supported. On Windows, labs run inside WSL2. A PowerShell prompt is not a supported lab shell.
 

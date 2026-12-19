@@ -22,7 +22,7 @@ You need nine tools. The minimum is the version this course was validated on. Ol
 
 The coding agent is optional. Without one, you follow the course on recorded runs, which is called the **replay-only** path. Everything you measure by hand still works.
 
-Your machine also has to give the container VM enough room: at least 4 GiB of memory and 2 CPUs, and 4 CPUs if you can. We measured the whole M1 stack, the shop plus the cluster, at about 2.1 GiB under load. The rest of the 4 GiB is the buffer.
+Your machine also has to give the container VM enough room: 5 GiB of memory and 4 CPUs is what we recommend, and 4 GiB with 2 CPUs is the minimum. We measured the M1 stack, the shop plus the cluster, at about 2.1 GiB under load. From module 10 on, with Alertmanager, the alert receiver and an agent run all at once, the stack peaked at about 3.6 GiB, which is tight in a 4 GiB VM.
 
 ## Step 1: Install the tools
 
@@ -34,10 +34,10 @@ You need [Homebrew](https://brew.sh), and `make`, which comes with the Xcode com
 
 ```
 brew install colima docker kind kubectl helm uv jq duckdb
-colima start --cpu 4 --memory 4 --disk 40
+colima start --cpu 4 --memory 5 --disk 40
 ```
 
-If you prefer Docker Desktop, install it instead of Colima, then open Settings, then Resources, and set Memory to at least 4 GiB and CPUs to at least 2 (4 is better).
+If you prefer Docker Desktop, install it instead of Colima, then open Settings, then Resources, and set Memory to 5 GiB (4 GiB at the least) and CPUs to 4 (2 at the least).
 
 ```
 brew install --cask docker
@@ -84,7 +84,7 @@ curl -fsSL https://claude.ai/install.sh | bash
 
 For Codex instead of Claude Code, use `npm install -g @openai/codex`, which needs Node.js.
 
-The container VM is your Linux machine itself, so there is nothing to size. Check that it has 4 GiB of free memory and 2 CPUs.
+The container VM is your Linux machine itself, so there is nothing to size. Check that it has 5 GiB of free memory and 4 CPUs (4 GiB and 2 CPUs at the least).
 
 ### Windows, through WSL2
 
@@ -234,7 +234,7 @@ These are the failures learners actually hit. Check here before asking for help.
 
 :::warning[Cannot connect to the Docker daemon]
 
-If `docker` says it cannot connect, the container engine is not running. On a Mac start it with `colima start --cpu 4 --memory 4`, or open Docker Desktop. On Linux run `sudo systemctl start docker`. Wait until `docker version` prints a server version, then run the check again. If two engines are installed, quit the one this course does not use.
+If `docker` says it cannot connect, the container engine is not running. On a Mac start it with `colima start --cpu 4 --memory 5`, or open Docker Desktop. On Linux run `sudo systemctl start docker`. Wait until `docker version` prints a server version, then run the check again. If two engines are installed, quit the one this course does not use.
 
 :::
 
@@ -252,7 +252,7 @@ An older copy in `/usr/local/bin` can come first on your `PATH`. Check with `whi
 
 :::warning[Pods stay Pending, or the shop is very slow]
 
-The container VM is too small. Run `make check-tools` and read the two VM lines. On a Mac, `colima stop` and then `colima start --cpu 4 --memory 4`. On Docker Desktop, raise Memory and CPUs in Settings, then Resources.
+The container VM is too small. Run `make check-tools` and read the two VM lines. On a Mac, `colima stop` and then `colima start --cpu 4 --memory 5`. On Docker Desktop, raise Memory and CPUs in Settings, then Resources.
 
 :::
 
