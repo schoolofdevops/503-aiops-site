@@ -2,7 +2,7 @@
 
 In module 9 you typed the command that made the agent open the incident. In this lab an alert does it. You point Alertmanager at a small receiver on your machine. When the bad release of `product-catalog` makes its probe fail, the alert starts a headless agent run (the agent run from earlier modules, started by a script instead of a person at a terminal): it opens the incident, attaches the root cause report and raises the change request, and then it stops at the approval, because only a person gives that. You then limit the run, watch a run that hits its limit turn into a hand-off, compare one agent with two subagents, and build the whole operator as one plugin.
 
-Three pieces are new. The **receiver** (`headless/receiver.py`) is a small web service on the host. It checks a token, drops duplicates, keeps a queue, and starts `bin/operator` for one alert at a time. The **alert stand-in** (`headless/probe_alert.py`) does the job of an alert rule: this lab has no Prometheus ruler (the part of Prometheus that evaluates alert rules), so it checks the module 8 probe, a real test request through the shop's front door, every 15 seconds and sends the alert to Alertmanager while the probe fails. The **plugin build** (`headless/make_plugin.py`) collects the skills, two subagents and the hooks into one folder.
+Three pieces are new. The **receiver** (`headless/receiver.py`) is a small web service on the host. It checks a token, drops duplicates, keeps a queue, and starts `bin/operator` for one alert at a time. The **alert stand-in** (`headless/probe_alert.py`) does the job of an alert rule: this lab has no Prometheus ruler (the part of Prometheus that evaluates alert rules), so it checks the module 8 probe, a real test request through the shop's front door, and sends the alert to Alertmanager while the probe fails; it waits 15 seconds after each check, and a check with failing samples takes up to 30 seconds, so it sends about every 40 seconds. The **plugin build** (`headless/make_plugin.py`) collects the skills, two subagents and the hooks into one folder.
 
 Milestone: An alert starts the agent with no human typing, and the operator installs as one bundle.
 
@@ -132,7 +132,7 @@ change:    2026-12-19T02:42:30Z chg-20261219T024230Z-product-catalog rollback "p
 change:    2026-12-19T02:37:30Z chg-20261219T023730Z-product-catalog deploy "product-catalog: release 1.31 with the inventory sync job (the bad deploy)" (last good revision 32)
 ```
 
-Observe: the pods are ready and the probe is `NOT OK`, as in module 9. How many of the six samples fail depends on when you run it; any non-zero count after the release is the signal. Nothing has alerted yet, because nothing is watching. Start the stand-in for the alert rule. It checks the probe every 15 seconds and sends the alert while the probe fails.
+Observe: the pods are ready and the probe is `NOT OK`, as in module 9. How many of the six samples fail depends on when you run it; any non-zero count after the release is the signal. Nothing has alerted yet, because nothing is watching. Start the stand-in for the alert rule. It checks the probe, waits 15 seconds, and sends the alert on each check that fails (about every 40 seconds while the probe is slow).
 
 ```bash
 make alert-probe
@@ -184,7 +184,7 @@ INC0010001  new          product-catalog  product-catalog probe failing after de
 CHG0030001  new          approval requested  runbook-rollback-deployment for product-catalog
 ```
 
-Observe: one incident for `product-catalog` and one change request whose approval is only requested. Your numbers start at the same first numbers on a fresh ITSM. No approval is on it. The run ended at the same wall as in module 9: the agent asked for the change to run once, the ITSM refused, and the agent reported the refusal. Open the incident the way an auditor would.
+Observe: one incident for `product-catalog` and one change request whose approval is only requested. The incident title is written by the agent, so your wording differs from the capture. Your numbers start at the same first numbers on a fresh ITSM. No approval is on it. The run ended at the same wall as in module 9: the agent asked for the change to run once, the ITSM refused, and the agent reported the refusal. Open the incident the way an auditor would.
 
 ```bash
 bin/itsm incident show INC0010001
@@ -326,15 +326,13 @@ bin/itsm incident list
 # Agent did not complete: ServiceProbeFailing for product-catalog
 
 Reason: no answer.json: the run hit its time, turn or budget limit, or failed
-Run folder: runs/m10-20261219-093107
+Run folder: runs/m10-20261219-103204
 A person takes this incident now. The page was sent by Alertmanager to the on-call receiver and is not affected.
-INC0010001  new          product-catalog  product-catalog probe failing after deploy of revision 35
+INC0010001  new          product-catalog  product-catalog probe failing after deploy of release 1.31
 INC0010002  new          product-catalog  agent did not complete: ServiceProbeFailing
-INC0010003  new          product-catalog  agent did not complete: ServiceProbeFailing
-INC0010004  new          product-catalog  agent did not complete: ServiceProbeFailing
 ```
 
-Observe: the ticket says the agent did not complete and names the reason, and a person takes it. How many hand-off tickets your list holds depends on how often you ran this part; on a fresh ITSM there is one. The captures on this page come from different passes of the author's run, so the incident numbers in them do not line up from block to block. The receiver is not an agent run and not a person, so it signs its ticket with its own name. Look at the newest one, the last number in your list.
+Observe: the ticket says the agent did not complete and names the reason, and a person takes it. Each time you repeat this part, the list gains one more hand-off ticket. The wording of the first incident's title is the agent's own and differs from run to run. The receiver is not an agent run and not a person, so it signs its ticket with its own name. Look at the newest one, the last number in your list.
 
 ```bash
 bin/itsm incident show $(bin/itsm incident list | tail -1 | cut -d" " -f1) | head -4
@@ -342,13 +340,13 @@ bin/itsm incident show $(bin/itsm incident list | tail -1 | cut -d" " -f1) | hea
 
 [ Expected output ]
 ```text
-INC0010005  incident  new
+INC0010002  incident  new
   short_description  agent did not complete: ServiceProbeFailing
   u_service          product-catalog
   sys_created_by     service:alert-receiver
 ```
 
-Observe: `sys_created_by` is `service:alert-receiver`. The incident number is whatever came last in your list. An auditor can tell a ticket the receiver opened from one an agent run opened (`agent:m10-...`) and from one a person opened (`human:...`). Check the page, too. The sink still holds the page for this alert, sent whatever the agent did.
+Observe: `sys_created_by` is `service:alert-receiver`. The incident number is whatever came last in your list (the second one on a fresh ITSM). An auditor can tell a ticket the receiver opened from one an agent run opened (`agent:m10-...`) and from one a person opened (`human:...`). Check the page, too. The sink still holds the page for this alert, sent whatever the agent did.
 
 ```bash
 bin/headless sink
@@ -360,7 +358,7 @@ RECEIVER STATUS     ALERT                  SERVICE
 oncall   firing     ServiceProbeFailing    product-catalog
 ```
 
-Put the normal limits back.
+Put the normal limits back. Start the receiver in the same shell as before, with the same sign-in or API key, or the next run ends in a hand-off for a sign-in error.
 
 ```bash
 make headless-down
