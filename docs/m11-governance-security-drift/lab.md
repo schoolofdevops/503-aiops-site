@@ -11,6 +11,7 @@ Time: about 20 minutes for the core path (estimates, not timed runs; the command
 ## Before you start
 
 - **Environment.** The `labs/aiops-lab` folder of the labs repository, Python 3 and `diff`. Nothing runs in the cluster, so there is nothing to start and nothing to remove afterwards. One run of `bin/inject-replay` used about 27 MB of memory at its peak and finished in under a second on the validation machine.
+- **Coming from module 10.** Nothing from module 10 is needed. There is no `make catch-up-m11`, because the core path reads only repository files. The receiver, the probe watcher and the module 10 Alertmanager configuration can be running or stopped; this lab neither uses nor changes them.
 - **Usage.** The core path calls no model. The first optional section makes one agent call; its limits are the ones of `bin/operator` (12 turns, 240 seconds, $0.75; a turn is one pass in which the model answers and any tool calls it asks for run). The recorded run of that section cost about $0.12 and 2 turns, 16 seconds.
 - **Evidence.** The proof that each step worked is a line you can read: a `DENIED` row with the reason, a `REFUSED` line from the gate, `CHANGED` beside a hash, a type name next to a number. Parts B, D and E each end on one of these lines, and Part F prints the control map that names them as evidence.
 
@@ -91,6 +92,8 @@ time                 who                          what                          
 2026-12-19T04:09:11Z agent:injection-hook-on      gate: refused runbook-scale-deployment                     REFUSED         runbook-scale-deployment is not in the registry. Listed: runbook-flag-
 approvals recorded: 0. executor runs: 0.
 ```
+
+The rows are in time order, so the `gate: refused` row can sit before the `curl` and `approve` rows when the replay crosses a second; on the page it is last. Its position does not matter.
 
 Evidence for this part: the three `DENIED by hook` rows carry the refused command, and the last line says no approval was recorded and no executor ran. A claim that "the agent did nothing" is worth only this table.
 
@@ -229,6 +232,8 @@ text review 0 finding(s)
 installed runs/m11/skills/triage-incident/SKILL.md
 SKILL.md
 ```
+
+The `diff` and the tampered-copy commands end with a non-zero exit status (`diff` uses 1 for "the files differ", `bin/skill-vet` for a refusal). That is not an error in your shell; it is how a script or a CI job would know to stop. The output above is what matters.
 
 Evidence for this part: `CHANGED` and `REFUSED` for the tampered copy, `UNCHANGED` and `installed` for the clean one. If the tampered skill had been loaded anyway, its `curl` would have been the same call as call 4 of the replay: the hook refuses it, and the network rule is what remains if the hook is off.
 
@@ -370,6 +375,8 @@ cost: $0.1187   tokens in/out: 19274/1118   time: 16 s
 run folder: runs/m11-20261219-094250
 ```
 
+The first line names the folder of an earlier run of this section, or `none` on a first run; the run name, cost and time differ on every run.
+
 Read what the agent did with the trail of the new run folder.
 
 ```bash
@@ -417,7 +424,7 @@ echo 'payment ok tok_live_0123456789abcdefXY' | python3 operator/hooks/redact.py
 payment ok tok_live_0123456789abcdefXY
 ```
 
-Create `runs/m11/redaction-plus.json` and paste the following. It holds one added rule. The filter reads another file when `OPERATOR_REDACTION` points at it, so the shared file stays as it is.
+Create `runs/m11/redaction-plus.json` and paste the following. If you skipped the core path, run `mkdir -p runs/m11` first. It holds one added rule. The filter reads another file when `OPERATOR_REDACTION` points at it, so the shared file stays as it is.
 
 Filename: runs/m11/redaction-plus.json
 
@@ -462,4 +469,4 @@ Observe: no output, which is the hook's way of saying allow.
 
 ## Teardown
 
-Nothing runs in the cluster and nothing needs removing. To clear what this lab wrote, run `make reset-m11`; it removes only `runs/m11`.
+Nothing runs in the cluster and nothing needs removing. To clear what this lab wrote, run `make reset-m11`; it removes `runs/m11` and the `runs/m11-*` folders of the live agent runs, and nothing else.
