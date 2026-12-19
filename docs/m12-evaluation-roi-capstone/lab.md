@@ -16,8 +16,9 @@ Time: about 30 minutes for the core path, of which about 4 to 5 minutes is waiti
 - **Memory.** The container VM you sized on the Environment page (at least 4 GiB of memory and 2 CPUs, 4 CPUs if you can), with the receiver and the ITSM as small host processes. Parts A and B need nothing from the cluster. In a recorded run the capstone receiver held about 10 MB resident after the agent run ended (`ps -o rss=` on its pid); the agent process itself runs and ends inside the one run, and its memory was not measured.
 - **Usage.** Parts A, B and D call no model. Part C makes one agent run.
   - **What it costs.** The run is capped at 30 turns (rounds of the agent thinking and calling a tool), 480 seconds and $1.50, set by `capstone/receiver.py`. The recorded run cost $0.46. Your figures will differ.
-  - **How long it takes.** The recorded job took 3 minutes 41 seconds from the alert, because the receiver waits two minutes before it takes the snapshot; the agent itself worked for 92 seconds.
+  - **How long it takes.** The recorded job took 3 minutes 41 seconds from the alert, because the receiver waits two minutes before it takes the snapshot; the agent itself worked for 92 seconds. Before the alert, `make wait-baseline` holds you up to 8 minutes while the load builds a baseline.
   - **If a limit is hit.** The job shows `handed-off` and `runs/m10/handoff/` says why. If your agent account has hit a limit, read the run in `runs/recorded/` instead; Part C says where to stop and what to open.
+  - **If the capstone declines with `not_enough_evidence`.** The snapshot had no clean baseline: the load had just started, or an earlier release or rollback sat inside its 8 minutes. Start again from `make catch-up-m12` and run `make wait-baseline` before `make slow-release`. If `make wait-baseline` says the load is not running, run `make load`.
 - **Evidence.** The proof that each step worked is something you can read. Look for `PASS` in a scoreboard row and the word `CAUGHT` with a type. Look for an incident whose author is a run and not a person, an approval with your name on it, and a page you open in a browser.
 
 Work from the `aiops-lab` folder and stay there. Run this once.
@@ -203,6 +204,32 @@ sink already forwarding on localhost:9094
 Alertmanager (9093) and the sink (9094) answer on the new pod
 ```
 
+Wait for a clean baseline before you trip anything. The receiver's snapshot is the last 8 minutes, and the ranker takes each service's normal speed from the first third of that window. If the load started a minute ago, there is no normal speed to compare with. If an earlier attempt's release or rollback is inside the window, the normal speed is already slow and the release no longer stands out. In both cases the agent declines with `not_enough_evidence`. This command waits until the load has run 8 minutes and the change ledger has no entry in that time. It prints what it is waiting for every 30 seconds; read only the last line. In this run the catch-up had just rolled back a release, so it waited for that rollback; yours may wait for the load instead, or not at all.
+
+```bash
+make wait-baseline
+```
+
+[ Expected output ]
+```text
+waiting about 433 s: the last recorded change was 46 s ago, inside the 480 s the snapshot reads
+waiting about 403 s: the last recorded change was 76 s ago, inside the 480 s the snapshot reads
+waiting about 373 s: the last recorded change was 106 s ago, inside the 480 s the snapshot reads
+waiting about 343 s: the last recorded change was 136 s ago, inside the 480 s the snapshot reads
+waiting about 313 s: the last recorded change was 166 s ago, inside the 480 s the snapshot reads
+waiting about 283 s: the last recorded change was 196 s ago, inside the 480 s the snapshot reads
+waiting about 253 s: the last recorded change was 226 s ago, inside the 480 s the snapshot reads
+waiting about 223 s: the last recorded change was 256 s ago, inside the 480 s the snapshot reads
+waiting about 193 s: the last recorded change was 286 s ago, inside the 480 s the snapshot reads
+waiting about 163 s: the last recorded change was 316 s ago, inside the 480 s the snapshot reads
+waiting about 133 s: the last recorded change was 346 s ago, inside the 480 s the snapshot reads
+waiting about 103 s: the last recorded change was 376 s ago, inside the 480 s the snapshot reads
+waiting about 73 s: the last recorded change was 406 s ago, inside the 480 s the snapshot reads
+waiting about 43 s: the last recorded change was 436 s ago, inside the 480 s the snapshot reads
+waiting about 13 s: the last recorded change was 466 s ago, inside the 480 s the snapshot reads
+baseline ready: 8 minutes of load and no change in them. Trip the release now.
+```
+
 Trip the fault. It is a release of `product-catalog` through the change ledger, so the ledger holds the evidence the agent will cite. Wait for the command to return, then start the stand-in for the alert rule.
 
 ```bash
@@ -229,7 +256,7 @@ make alert-probe
 watching the probe of product-catalog, log in runs/m10/probe.log
 ```
 
-From here you type nothing until the approval. The probe sends the alert, Alertmanager groups it for about 5 seconds, and the receiver queues a job. Then it waits two minutes for the slowdown to reach the data, takes the snapshot and starts the run. In the recorded run the job was `done` 3 minutes 41 seconds after the alert. Read the job list now and again until the state is `done`. If it says `handed-off`, a limit was hit or the run did not produce a valid answer, and the receiver has written a hand-off note and opened an incident for a person. That is the designed result of a failed run, and `runs/m10/handoff/` says why. You saw this case in Part D of module 10, when you forced a limit and read the note. It can also happen on a clean run: in one repeat of Part C, about five minutes after the rollback of a first run, the agent declined with `not_enough_evidence` because the snapshot showed no `product-catalog` slowdown yet, and the job ended `handed-off` with an incident for a person. Treat that as the control working. Run Part C once, and if you repeat it, run `make reset-m12` first and give the shop a few minutes of load.
+From here you type nothing until the approval. The probe sends the alert, Alertmanager groups it for about 5 seconds, and the receiver queues a job. Then it waits two minutes for the slowdown to reach the data, takes the snapshot and starts the run. In the recorded run the job was `done` 3 minutes 41 seconds after the alert. Read the job list now and again until the state is `done`. If it says `handed-off`, a limit was hit or the run did not produce a valid answer, and the receiver has written a hand-off note and opened an incident for a person. That is the designed result of a failed run, and `runs/m10/handoff/` says why. You saw this case in Part D of module 10, when you forced a limit and read the note. To repeat Part C, start again from `make catch-up-m12`: it rolls the release back, and `make wait-baseline` then holds you until that rollback is 8 minutes behind you.
 
 While you wait, inspect the receiver you just started: open `capstone/receiver.py` in your editor. Find `CAPSTONE_SETTLE_S`, the two-minute wait you are sitting through now, and read the prompt the run is given. It names the five steps and tells the agent that the ITSM will refuse to run the change until a person approves. You will see both in the call list below.
 
