@@ -2,9 +2,12 @@
 
 {/* DRAFT: authored offline on 2026-12-18. Nothing here has run against the cluster or a model. */}
 
+
 # Agent Evaluation, ROI and the Capstone Incident
 
 **Milestone:** The learner has a regression check, an incident view, an ROI page and a handled capstone.
+
+<Slides src="decks/m12-evaluation-roi-capstone.html" title="M12 — Agent Evaluation, ROI and the Capstone Incident" />
 
 Terms used here. The **agent** is the headless Claude Code run that reads the shop's data through allowed commands, and a **model** is the language model that decides what it does next. A **skill** is a short written procedure the agent loads and follows. A **hook** is a small script that runs before each command the agent tries and can refuse it. A **detector** (module 4) is a program that spots unusual metric behaviour, and a **finding** is the record it writes when it fires. The **receiver** (module 10) is the small service that takes an alert and starts one agent run. The **executor** (module 8) makes an approved change and checks that it worked. The **ITSM** (module 9) is the IT service management tool where incidents and change requests are tracked. The **change ledger** is the log of every deploy and configuration change.
 
